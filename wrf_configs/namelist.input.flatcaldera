@@ -1,0 +1,8 @@
+! Counterfactual Experiment 2: "Smoothed-Caldera" Topographic Ablation
+! Identical to namelist.input.ctrl EXCEPT:
+!   geo_em.d02-d05.nc HGT_M relief above the Bandung Basin floor (~675 m) along
+!   Mt. Manglayang, Mt. Geulis, and the eastern Rancaekek-Cicalengka saddle is
+!   damped by 50% via src/wps_bridge/ before running metgrid.exe and real.exe.
+!
+! Keep all physics and dynamics switches identical to namelist.input.ctrl so
+! differences isolate pure orographic channeling and upslope convergence.

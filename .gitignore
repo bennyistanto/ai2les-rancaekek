@@ -221,3 +221,31 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# WRF / WPS / CM1 simulation & large geospatial data artifacts
+data/
+runs/
+wrfout_*
+wrfinput_*
+wrfbdy_*
+wrfrst_*
+wrffdda_*
+met_em.*
+geo_em.*
+FILE:*
+PFILE:*
+GRIBFILE.*
+rsl.out.*
+rsl.error.*
+cm1out*.nc
+*.nc
+*.nc4
+*.grib
+*.grib2
+*.grb
+*.grb2
+*.zarr/
+*.tif
+*.tiff
+*.h5
+*.hdf5

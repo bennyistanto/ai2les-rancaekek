@@ -1,0 +1,35 @@
+name: ai2les-rancaekek
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy
+  - scipy
+  - pandas
+  - xarray>=2025.1
+  - dask
+  - zarr>=3.0
+  - netcdf4
+  - h5netcdf
+  - gcsfs
+  - s3fs
+  - fsspec
+  - metpy>=1.6
+  - rioxarray
+  - rasterio
+  - geopandas
+  - shapely
+  - pyproj
+  - cartopy
+  - matplotlib
+  - seaborn
+  - cdsapi
+  - cfgrib
+  - eccodes
+  - wrf-python
+  - jupyterlab
+  - ipykernel
+  - tqdm
+  - pip
+  - pip:
+      - pywinter

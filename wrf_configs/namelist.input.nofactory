@@ -1,0 +1,9 @@
+! Counterfactual Experiment 1: "No-Factory" Industrial Heat-Island Ablation
+! Identical to namelist.input.ctrl EXCEPT:
+!   1) sf_urban_physics = 0 on all domains (disables Single-Layer UCM), AND
+!   2) geo_em.d03-d05.nc patched via src/wps_bridge/ to replace Rancaekek's
+!      industrial/urban land-use classes with irrigated cropland / paddy (sawah).
+
+&physics
+ sf_urban_physics                    = 0,    0,    0,    0,    0,
+/
