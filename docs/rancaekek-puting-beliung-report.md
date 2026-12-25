@@ -238,6 +238,9 @@ Two distinct vortex episodes emerged inside the `111 m` LES ([05_wrf_les_verific
 ![Hydrostatic-Free Dynamic Pressure Drop Dissection of Translating Cyclonic Vortex](../figures/11_wrf_les_111m_rancaekek_cyclonic_zoom.png)
 *Figure 11: Hydrostatic-free dynamic pressure perturbation ($\Delta p_{\text{dyn}}$) and vertical vortex-tube slice for the translating `08:48` and `08:54 UTC` clockwise cyclonic core (`-0.50 hPa` core pressure drop).*
 
+![6th-Nest 37 m Real-Terrain WRF-LES Vortex Swath](../figures/20_wrf_d06_37m_realterrain_vortex.png)
+*Figure 20: 6th-nest `37 m` real-terrain 3D WRF-LES (`d06`, `5 × 5 km` zoom over the translating vortex core) showing near-surface spin (`0.1912 s⁻¹`, `+42%` over `111 m`), clockwise core spin, `10 m` gusts, and hydrostatic-free pressure suction (`-0.88 hPa`).*
+
 ### 6.4 Storm-Locked `50 m` & `25 m` CM1 Vortex-Core Microscope
 
 To resolve the actual `~150 m` ground funnel without `111 m` grid averaging, I extracted the validated `681 m` valley-floor pre-storm sounding from `WRF d03` (`08:00 UTC`; `T2m = 29.13 °C`, `SBCAPE = 3,022 J/kg`, `0 to 3 km CAPE = 225 J/kg`, `CIN = 0`) and ran controlled **`50 m` and `25 m` Cloud Model 1 (`cm1r22.0`)** simulations ([07_cm1_50m_vortex_microscope.ipynb](../notebooks/07_cm1_50m_vortex_microscope.ipynb), [08_cm1_25m_ef1_microscope.ipynb](../notebooks/08_cm1_25m_ef1_microscope.ipynb)):
@@ -279,11 +282,27 @@ To separate correlation from causation, I ran controlled counterfactual experime
 ![3-Way Causal Counterfactual Timelines](../figures/14_causal_counterfactual_timelines.png)
 *Figure 14: 2-minute comparison of peak `|ζ_z|`, clockwise cyclonic `-ζ_z`, and prognostic lowest-`100 m` wind speed across the three `111 m` scenarios.*
 
-### 7.2 Full-Day Real-Terrain `NO-FACTORY` (`10:00 to 16:30 WIB`, `1 km` WRF) & `25 m` CM1 Core
+### 7.2 Full-Day Real-Terrain `NO-FACTORY` (`10:00 to 16:30 WIB`, `1 km → 333 m → 111 m LES`), Ensemble Sensitivity & `25 m` CM1 Core
 
-Because the 70-minute `111 m` test started after afternoon clouds had already shaded the valley, I tested the **full daytime heating cycle** in two ways:
-1. **Full 6.5-hour real-terrain `1 km` WRF (`10:00 to 16:30 WIB`):** Converting East Bandung's built-up urban and industrial corridor back to flooded rice paddies from morning sunshine onward slashed peak dry roof heat flux (`HFX`) by **66%** (`303 → 102 W/m²`), boosted evaporative cooling (`LH`) more than **10×** (`54 → 573 W/m²`), kept the valley **`3.9 °C` cooler** right at `15:00 WIB` (`25.2 °C` vs. `29.1 °C`), and cut afternoon peak vertical updraft by **`-17%`** (`30.9 → 25.6 m/s`) and peak basin rainfall by **`-35%`** (`13.7 → 9.0 mm/h`).
-2. **`25 m` & `50 m` CM1 full-PBL experiments (`NO-BOUNDARY` vs. `COOL-SAWAH` vs. `CTRL`):**
+Because the 70-minute `111 m` test started after afternoon clouds had already shaded the valley, I tested the **full daytime heating cycle** across the complete real-terrain cascade (`1 km → 333 m → 111 m LES`) and paired it with a 5-member `1 km` perturbed inflow ensemble plus controlled `25 m` CM1 runs:
+1. **Full 6.5-hour real-terrain `NO-FACTORY` (`10:00 to 16:30 WIB`, `1 km → 333 m → 111 m LES`):** Converting East Bandung's built-up urban and industrial corridor back to flooded rice paddies from morning sunshine onward slashed `1 km` peak dry roof heat flux (`HFX`) by **66%** (`303 → 102 W/m²`), boosted evaporative cooling (`LH`) more than **10×** (`54 → 573 W/m²`), kept the valley **`3.9 °C` cooler** right at `15:00 WIB` (`25.2 °C` vs. `29.1 °C`), and cut `1 km` afternoon peak updraft (`-17%`, `30.9 → 25.6 m/s`) and peak basin rainfall (`-35%`, `13.7 → 9.0 mm/h`). When that cooler morning air propagated all the way down into the **`111 m` 3D LES (`d05`)**, the impact was decisive:
+
+| Full-Day Real-Terrain `111 m` LES (`08:06 to 09:10 UTC`) | `CTRL` (Real World) | `NO-FACTORY` (Full-Day 6.5 h) | Change |
+| :--- | :---: | :---: | :---: |
+| **Peak 10 m Wind (`V10`)** | `75 km/h` (`20.8 m/s`) | **`35 km/h` (`9.6 m/s`)** | **`-54%`** |
+| **Peak Prognostic `0 to 100 m` Wind (`V100`)** | `68 km/h` (`19.0 m/s`) | **`41 km/h` (`11.5 m/s`)** | **`-39%`** |
+| **Peak Column Updraft (`W`)** | `34.2 m/s` | **`21.2 m/s`** | **`-38%`** |
+| **Peak Near-Surface Vorticity (`\|ζ_z\|`)** | `0.1344 s⁻¹` | **`0.0942 s⁻¹`** | **`-30%`** |
+| **Severe Spin Cells (`\|ζ_z\| >= 0.05 s⁻¹`)** | `142` cells | **`41` cells** | **`-71%`** |
+| **Strong Clockwise Vortex Cells (`-ζ_z >= 0.04 s⁻¹`)** | `316` cells | **`55` cells** | **`-83%`** |
+| **Extreme Rotating-Updraft Cores (`UH <= -100 m²/s²`)** | `4` cells (`-122.6`) | **`0` cells** (`-94.1`) | **`-100%`** |
+
+2. **5-Member Perturbed Inflow Ensemble & Rain Nudging (`1 km d03`):** Perturbing the pre-storm boundary layer (`12:00 WIB`) across four thermodynamic and wind envelopes (`Warm+Moist +1.2 K / +6% q`, `Cool+Dry -1.2 K / -6% q`, `East Inflow -1.5 U / +1.0 V`, `West Inflow +1.5 U / -1.0 V`) confirmed that **every single perturbation** still triggered a `58 to 61 dBZ` East Bandung thunderstorm (peak updrafts `18.5 to 31.5 m/s`, localized rain `100 to 132 mm/h`), showing the afternoon outbreak was a robust basin response rather than a lucky seed. By contrast, nudging WRF toward coarse dry ERA5 during the dry hours before `15:30 WIB` (`PARDIG-LHN`) damped local convergence (`30.8 → 11.6 m/s`).
+
+![Full-Day Urban Removal 111 m LES and Perturbed Ensemble Synthesis](../figures/21_full_diurnal_nofactory_and_ensemble.png)
+*Figure 21: Synthesis of the full-day 6.5-hour `NO-FACTORY` `111 m` LES vortex impact (`-54%` wind, `-83%` strong cyclonic cells, `0` extreme UH cores), the `1 km` morning-to-afternoon roof heating vs. evaporation switch, and the 5-member perturbed inflow ensemble + `PARDIG-LHN` spread.*
+
+3. **`25 m` & `50 m` CM1 full-PBL experiments (`NO-BOUNDARY` vs. `COOL-SAWAH` vs. `CTRL`):**
 
 | CM1 Core Experiment (`681 m` Valley Sounding) | Grid | Peak Cyclonic $-\zeta_z$ | Peak 10 m Wind | Core Suction $\Delta p$ | Severe Swath Cells (`>= 105 km/h`) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -304,7 +323,7 @@ Because the 70-minute `111 m` test started after afternoon clouds had already sh
 Comparing the free-running `111 m` WRF track directly against **ITB's field damage survey** (`Peta Luas Kerusakan Tornado`, Tim Lab Meteorologi Terapan ITB, 25 Feb 2024) reveals both what matched and where a free-running ERA5 run diverged:
 * **Observed ITB swath:** Starts near **Desa Sayang / Cintamulya (Jatinangor)** (`-6.9425, 107.7680`), sweeps **NW → SE** (`~121°` axis, `~15 km/h`) across **PT. Gistex**, **PT. Kahatex** (`-6.9613, 107.7927`), the geolocated **Blue-Dome Mosque** on Jl. Raya Bandung–Garut (`-6.9650, 107.8056`), and ends near **Borma Toserba Rancaekek** (`-6.9660, 107.8090`), spanning ~4 to 5 km (~516 m wide, 305 ha, ~30 min duration).
 * **Simulated `111 m` WRF track:** Aligns on the **exact same WNW–ESE valley axis (`297°`, within `4°`)** and matches the timing (`15:30 to 15:50 WIB`) and speed (~18 km/h), **but drifts in the opposite direction (`ESE → WNW`)** roughly **2 to 4 km west of PT. Kahatex** (while weaker secondary vortices spin up within 1 km of PT. Kahatex).
-* **Root cause verified in raw ERA5:** Auditing vertical wind profiles in raw ERA5 (`09:00 UTC`) vs. `WRF d03` (`08:30 to 08:45 UTC`) confirmed zero coding or sign bugs (WRF matched ERA5 within `< 0.5 m/s`): at `16:00 WIB`, **low-level `850 hPa` valley flow blew eastward (`+2.3 to +3.1 m/s`)**, while **mid-level `700 to 500 hPa` steering winds in ERA5 blew SE → NW (`U = -3.0 m/s, V = +4.2 to +5.1 m/s`)**. In reality, the shallow funnel stayed locked to low-level eastward valley inflow and Jatinangor outflow (`NW → SE`); in the free-running simulation, the deep storm tower coupled more strongly to ERA5's `700 hPa` `SE → NW` steering. Importantly, the causal attribution findings (volcanic match + urban heat fuel) hold independently of which way the vortex drifts along the valley channel.
+* **Root cause independently verified in both raw ERA5 and NOAA GFS `0.25°`:** Auditing vertical wind profiles in raw ERA5 (`09:00 UTC`), `WRF d03` (`08:30 to 08:45 UTC`), and independent **NOAA GFS `0.25°` (`06Z f003 = 09:00 UTC`)** over Bandung confirmed zero coding or sign bugs (WRF matched ERA5 within `< 0.5 m/s`): at `16:00 WIB`, **low-level `850 hPa` valley flow was weak or eastward** (`+2.3 to +3.1 m/s` in WRF/ERA5; `0.4 m/s` near-calm in GFS), while **mid-level `700 to 500 hPa` steering winds blew SE → NW in both global datasets** (`5.9 m/s` in ERA5; `2.9 m/s` toward `326°` at `700 hPa` and `4.0 m/s` toward `341°` at `500 hPa` in NOAA GFS). All four perturbed WRF inflow members also drifted westward under that shared `700 to 500 hPa` steering. In reality, the shallow funnel stayed anchored to low-level valley inflow and Jatinangor outflow (`NW → SE`) fighting against the weak mid-level `SE → NW` steering; in the free-running simulations, the deep storm tower coupled more strongly to the `700 hPa` flow. Importantly, the causal attribution findings (volcanic match + urban heat fuel) hold independently of which way the vortex drifts along the valley channel.
 
 ### 8.2 Comparing Findings With BMKG, BRIN, IPB, and ITB
 
@@ -336,3 +355,4 @@ Every script, WRF/CM1 configuration, executed Jupyter notebook, and the interact
   6. [06_causal_counterfactual_attribution.ipynb](../notebooks/06_causal_counterfactual_attribution.ipynb): 3-way `CTRL` vs. `NO-FACTORY` vs. `SMOOTHED-CALDERA` attribution (Figs. `13 to 14`)
   7. [07_cm1_50m_vortex_microscope.ipynb](../notebooks/07_cm1_50m_vortex_microscope.ipynb): `50 m` CM1 vortex-core microscope & full-PBL `0 to 3 km CAPE` bifurcation (Figs. `16 to 17`)
   8. [08_cm1_25m_ef1_microscope.ipynb](../notebooks/08_cm1_25m_ef1_microscope.ipynb): `25 m` CM1 multi-vortex core (`136 km/h` EF0 to EF1 boundary, `-15.23 hPa`, Figs. `18 to 19`)
+  9. [09_full_diurnal_d06_and_ensemble.ipynb](../notebooks/09_full_diurnal_d06_and_ensemble.ipynb): `37 m` 6th-nest real-terrain LES (`d06`), full-day `111 m` `NO-FACTORY` ablation, and 5-member perturbed inflow ensemble synthesis (Figs. `20 to 21`)

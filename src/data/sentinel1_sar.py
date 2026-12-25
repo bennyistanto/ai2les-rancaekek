@@ -15,8 +15,8 @@ import requests
 PC_STAC_URL = "https://planetarycomputer.microsoft.com/api/stac/v1/search"
 PC_SAS_URL = "https://planetarycomputer.microsoft.com/api/sas/v1/token/sentinel-1-rtc"
 
-# Seamless Rancaekek-Jatinangor corridor (cleanly inside Sentinel-2 48MZT & WRF d05)
-RANCAEKEK_SAR_BBOX = [107.68, -7.00, 107.805, -6.895]
+# Seamless Rancaekek-Jatinangor-Cicalengka corridor (covers full ITB damage swath through Borma Rancaekek)
+RANCAEKEK_SAR_BBOX = [107.68, -7.00, 107.82, -6.895]
 
 
 def get_pc_sas_token() -> str:

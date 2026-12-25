@@ -905,7 +905,7 @@ export function createForensicAtlas(urls = {}) {
 }
 
 // ============================================================================
-// 8. INDONESIAN SCIENTIFIC PERSPECTIVES VS. OUR SIMULATION (BMKG / BRIN / IPB / ITB)
+// 8. INDONESIAN SCIENTIFIC PERSPECTIVES VS. THIS SIMULATION (BMKG / BRIN / IPB / ITB)
 // ============================================================================
 export function createInstitutionComparison() {
   const items = [
@@ -1230,9 +1230,9 @@ export function createDiurnalNoFactoryChart(timelines) {
     // Inline legend
     const leg = svg.append("g").attr("transform", `translate(${m.left + 8},${m.top - 9})`);
     leg.append("line").attr("x1", 0).attr("x2", 18).attr("y1", 0).attr("y2", 0).attr("stroke", HOT).attr("stroke-width", 2.8);
-    leg.append("text").attr("x", 23).attr("y", 3.5).attr("font-size", 9.8).attr("font-weight", 700).attr("fill", HOT).text("Real World (Metal Factories)");
-    leg.append("line").attr("x1", 188).attr("x2", 206).attr("y1", 0).attr("y2", 0).attr("stroke", CYC).attr("stroke-width", 2.3);
-    leg.append("text").attr("x", 211).attr("y", 3.5).attr("font-size", 9.8).attr("font-weight", 700).attr("fill", CYC).text("Full-Day No Factories (Rice Paddies)");
+    leg.append("text").attr("x", 23).attr("y", 3.5).attr("font-size", 9.8).attr("font-weight", 700).attr("fill", HOT).text("Real World (Built-Up Urban & Industrial)");
+    leg.append("line").attr("x1", 232).attr("x2", 250).attr("y1", 0).attr("y2", 0).attr("stroke", CYC).attr("stroke-width", 2.3);
+    leg.append("text").attr("x", 255).attr("y", 3.5).attr("font-size", 9.8).attr("font-weight", 700).attr("fill", CYC).text("Full-Day Rice Paddies (No Urban)");
 
     chartDiv.append(svg.node());
 
@@ -1254,7 +1254,17 @@ export function createDiurnalNoFactoryChart(timelines) {
   });
 
   render();
-  card.append(head, kpiStrip, chartDiv, noteEl);
+  const les111 = dn.d05_111m_stats;
+  if (les111?.ctrl && les111?.nofactory_diurnal) {
+    const c111 = les111.ctrl, n111 = les111.nofactory_diurnal;
+    const lesBox = document.createElement("div");
+    lesBox.className = "reading-box";
+    lesBox.style.marginTop = "0.65rem";
+    lesBox.innerHTML = `<strong>Nested all the way down to 111 m 3D LES (real terrain):</strong> When that cooler morning air feeds into the 111 m valley LES, peak surface wind drops <strong>−54%</strong> (${(c111.v10_ms * 3.6).toFixed(0)} → ${(n111.v10_ms * 3.6).toFixed(0)} km/h), peak updraft drops <strong>−38%</strong> (${c111.w_max.toFixed(1)} → ${n111.w_max.toFixed(1)} m/s), strong cyclonic cells drop <strong>−83%</strong> (${c111.cells_cyc04} → ${n111.cells_cyc04}), and extreme rotating-updraft cores (UH ≤ −100) drop to <strong>0</strong> (${c111.uh100_cells} → ${n111.uh100_cells}).`;
+    card.append(head, kpiStrip, chartDiv, noteEl, lesBox);
+  } else {
+    card.append(head, kpiStrip, chartDiv, noteEl);
+  }
   return card;
 }
 
@@ -1322,8 +1332,8 @@ export function createForecastUncertaintyChart(timelines) {
   const statusPill = document.createElement("span");
   statusPill.className = `align-badge ${completedCount === 5 ? "match" : "nuance"}`;
   statusPill.textContent = completedCount === 5
-    ? "Phase 3C WRF Ensemble: 5/5 runs loaded"
-    : `Phase 3C WRF Ensemble: ${completedCount}/5 loaded (4 perturbed inflow runs computing)`;
+    ? "WRF Perturbed Ensemble: 5/5 runs loaded"
+    : `WRF Perturbed Ensemble: ${completedCount}/5 loaded`;
 
   subRow.append(cycSeg, statusPill);
 
@@ -1515,9 +1525,11 @@ export function createForecastUncertaintyChart(timelines) {
       legDiv.innerHTML = `
         <span class="sl-leg-lbl"><b style="color:${HOT}">Red line:</b> WRF 1 km Control (30.9 m/s)</span>
         <span class="sl-leg-sep">|</span>
+        <span class="sl-leg-lbl"><b style="color:#7a4ca0">Purple band:</b> 4-member WRF inflow spread (18.5 to 31.5 m/s)</span>
+        <span class="sl-leg-sep">|</span>
         <span class="sl-leg-lbl"><b style="color:#2a7b4f">Green dashed:</b> WRF + PARDIG-LHN (11.7 m/s)</span>
         <span class="sl-leg-sep">|</span>
-        <span class="sl-leg-lbl"><b style="color:${CYC}">Blue fill:</b> Observed PARDIG satellite rain</span>
+        <span class="sl-leg-lbl"><b style="color:${CYC}">Blue fill:</b> Observed PARDIG rain</span>
       `;
     }
 

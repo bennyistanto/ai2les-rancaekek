@@ -151,7 +151,7 @@ const plateUrls = {
     <span class="tn-cue">Click to show / hide</span>
   </summary>
   <div class="tn-body">
-    Starting a 3D WRF simulation requires a complete vertical column (~37 pressure levels + 4 soil layers), making <b>25 km ERA5</b> the only complete open historical dataset for February 2024 (<b>WeatherNext 3 0.05°</b> and historical <b>UKMO 10 km</b> only expose surface or limited fields). On the 3D terrain below, the <b>yellow corridor</b> shows <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB's real field damage swath</a> (<b>NW → SE</b> from Sayang across PT. Kahatex to Borma Rancaekek), while the <b>red track</b> shows the free-running 111 m WRF core. Both align on the exact same WNW–ESE valley axis (within 4°), but because ERA5's mid-level 700 hPa winds blew SE → NW while low-level 850 hPa inflow blew eastward, the free-running storm drifted <b>ESE → WNW</b> roughly 2 to 4 km west of PT. Kahatex (with weaker secondary vortices within 1 km). Read the 3D cube as an honest physical mechanism test rather than a street-corner GPS replay.
+    Starting a 3D WRF simulation requires a complete vertical column (~37 pressure levels + 4 soil layers), making <b>25 km ERA5</b> the only complete open historical dataset for February 2024 (<b>WeatherNext 3 0.05°</b> and historical <b>UKMO 10 km</b> only expose surface or limited fields). On the 3D terrain below, the <b>yellow corridor</b> shows <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB's real field damage swath</a> (<b>NW → SE</b> from Sayang across PT. Kahatex to Borma Rancaekek), while the <b>red track</b> shows the free-running 111 m WRF core. Both align on the exact same WNW–ESE valley axis (within 4°), but because mid-level 700 hPa winds blew SE → NW in <b>both ECMWF ERA5 (5.9 m/s) and independent NOAA GFS 0.25° (2.9 m/s toward 326°)</b> while low-level 850 hPa valley inflow blew eastward, the free-running storm drifted <b>ESE → WNW</b> roughly 2 to 4 km west of PT. Kahatex (with weaker secondary vortices within 1 km). Read the 3D cube as an honest physical mechanism test rather than a street-corner GPS replay.
   </div>
 </details>
 
@@ -246,7 +246,7 @@ display(explorer);
       <div class="reading-box">
         <strong>An honest finding on rain nudging:</strong> In the <em>Updraft &amp; Rain Spread</em> tab, nudging WRF toward coarse ERA5 during the dry hours before 15:30 WIB (<code>PARDIG-LHN</code>) damped local mountain-valley convergence, cutting peak updrafts from <strong>30.9 down to 11.7 m/s</strong>. Free-running high-resolution convection performed better when pre-storm sunshine was the main driver.
       </div>
-      <p class="fine">Four additional perturbed WRF inflow runs (Warm+Moist, Cool+Dry, East Inflow, West Inflow) are computing in the Phase 3C suite and will drop directly onto this chart once complete.</p>
+      <p class="fine">All 4 perturbed WRF inflow runs (Warm+Moist, Cool+Dry, East Inflow, West Inflow) are now plotted above: every single perturbation still triggers a 58 to 61 dBZ East Bandung thunderstorm (peak updrafts spanning <strong>18.5 to 31.5 m/s</strong> and localized rain <strong>100 to 132 mm/h</strong>), confirming the storm outbreak was a robust basin response rather than a lucky seed.</p>
     </div>
   </div>
 </section>
@@ -305,9 +305,12 @@ display(explorer);
     <div>${createDiurnalNoFactoryChart(timelines)}</div>
     <div class="blk-side">
       <h3>What changes across a full 6.5-hour day?</h3>
-      <p>The earlier 111 m urban-removal test only ran for 70 minutes right around the storm. To test the full morning-to-afternoon heating cycle, I re-ran the real-terrain 1 km valley model from <strong>10:00 to 16:30 WIB</strong> with East Bandung's built-up urban and industrial footprint converted back to flooded rice paddies.</p>
+      <p>An earlier 70-minute urban-removal test left pre-heated afternoon air already sitting in the valley. To capture the complete morning-to-afternoon heating cycle, I re-ran the full real-terrain cascade (<strong>1 km → 333 m → 111 m LES</strong>) from <strong>10:00 to 16:30 WIB</strong> with East Bandung's built-up urban and industrial footprint converted back to flooded rice paddies.</p>
       <div class="reading-box">
-        <strong>Evaporation replaces dry roof heat:</strong> Over a full sunny morning, wet rice paddies channel solar energy into evaporation rather than hot dry thermals, weakening the afternoon storm's peak vertical updraft by <strong>−17%</strong> (30.9 → 25.6 m/s) and cutting peak basin rain by <strong>−35%</strong> (13.7 → 9.0 mm/h).
+        <strong>Evaporation replaces dry roof heat (1 km):</strong> Wet rice paddies channel morning sunlight into evaporation (573 vs. 54 W/m²) rather than dry thermals (−66% HFX), keeping Rancaekek <strong>3.9 °C cooler</strong> at 15:00 WIB, trimming 1 km peak updraft by <strong>−17%</strong> and basin rain by <strong>−35%</strong>.
+      </div>
+      <div class="verdict-pill blue">
+        <strong>Full-day 111 m LES verdict:</strong> Carrying that cooler air all the way down to 111 m cuts peak 10 m gusts by <strong>−54%</strong> (75 → 35 km/h), slashes strong cyclonic vortex cells by <strong>−83%</strong> (316 → 55), and removes <strong>100%</strong> of extreme rotating-updraft cores (4 → 0), while leaving a weak mountain-slope vortex intact.
       </div>
     </div>
   </div>
@@ -383,6 +386,7 @@ display(explorer);
           <tr><td>WRF d03 (City-Scale NWP)</td><td>1,000 m</td><td>0.0061</td><td>42 km/h (11.8)</td><td>−0.15</td><td>30.8</td></tr>
           <tr><td>WRF d04 (Sub-km + 30 m DEM)</td><td>333 m</td><td>0.0255</td><td>68 km/h (18.8)</td><td>−0.30</td><td>29.2</td></tr>
           <tr><td>WRF d05 (Bandung Basin 3D LES)</td><td>111 m</td><td>0.1344</td><td>75 km/h (20.8)</td><td>−0.50</td><td>34.2</td></tr>
+          <tr><td>WRF d05 Full-Day NO-FACTORY (6.5 h)</td><td>111 m</td><td>0.0942 (−30%)</td><td>35 km/h (9.6 · −54%)</td><td>−0.22</td><td>21.2 (−38%)</td></tr>
           <tr><td>WRF d06 (6th-Nest Real Terrain)</td><td>37 m</td><td>0.1912</td><td>62 km/h (17.2)</td><td>−0.88</td><td>19.9</td></tr>
           <tr><td>CM1 50 m (Core Microscope)</td><td>50 m</td><td>0.2689</td><td>60 km/h (16.7)</td><td>−3.03</td><td>23.1</td></tr>
           <tr class="hl"><td>CM1 25 m CTRL (Real Urban + Volcanoes)</td><td>25 m</td><td>4.4579</td><td>136 km/h (37.8 · EF0/EF1)</td><td>−15.23</td><td>34.8</td></tr>
@@ -390,7 +394,7 @@ display(explorer);
           <tr><td>CM1 NO-BOUNDARY (No Volcanoes)</td><td>100 m</td><td>0.0028 (Null)</td><td>18 km/h (5.1)</td><td>−1.39</td><td>18.7</td></tr>
         </tbody>
       </table>
-      <p class="fine" style="margin-top:0.7rem;">Every open dataset fetch script, WPS/WRF/CM1 namelist, executed notebook (01 to 08), and the full technical report (<code>docs/rancaekek-puting-beliung-report.md</code>) is archived in <a href="https://github.com/bennyistanto/ai2les-rancaekek" target="_blank" rel="noopener">github.com/bennyistanto/ai2les-rancaekek</a>.</p>
+      <p class="fine" style="margin-top:0.7rem;">Every open dataset fetch script, WPS/WRF/CM1 namelist, executed notebook (01 to 09), and the full technical report (<code>docs/rancaekek-puting-beliung-report.md</code>) is archived in <a href="https://github.com/bennyistanto/ai2les-rancaekek" target="_blank" rel="noopener">github.com/bennyistanto/ai2les-rancaekek</a>.</p>
     </div>
   </details>
 </section>

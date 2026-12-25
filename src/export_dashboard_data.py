@@ -64,7 +64,7 @@ def export_basin_terrain():
         "hgt_flat": _r(hgt_flat, 1),
         "lu": lu.tolist(),
         "landmarks": {
-            "Rancaekek / PT Kahatex": latlon_to_xy(-6.950, 107.760),
+            "PT Kahatex (Rancaekek)": latlon_to_xy(-6.961347, 107.7926873),
             "Mt. Manglayang (1,818 m)": latlon_to_xy(-6.878, 107.744),
             "Mt. Geulis (1,280 m)": latlon_to_xy(-6.935, 107.798),
             "Cileunyi": latlon_to_xy(-6.938, 107.742),
@@ -78,15 +78,13 @@ def export_basin_terrain():
 
 def export_wrf_d05_cube():
     """Export 3D vortex tubes, updraft plumes, and 2D wind/dP fields for CTRL, NO-FACTORY, SMOOTHED-CALDERA."""
+    nf_diurnal = Path("/home/bennyistanto/wrf_runs/nofactory_diurnal/wrf_d05_111m_les")
+    nf_folder = str(nf_diurnal) if len(list(nf_diurnal.glob("wrfout_d01_*"))) >= 30 else "/home/bennyistanto/wrf_runs/les_nofactory/wrf_d05_111m_les"
     scenarios = {
         "ctrl": "/home/bennyistanto/wrf_runs/les_ctrl/wrf_d05_111m_les",
-        "nofactory": "/home/bennyistanto/wrf_runs/les_nofactory/wrf_d05_111m_les",
+        "nofactory": nf_folder,
         "flatcaldera": "/home/bennyistanto/wrf_runs/les_flatcaldera/wrf_d05_111m_les",
     }
-    # Add full-diurnal nofactory automatically if completed
-    nf_diurnal = Path("/home/bennyistanto/wrf_runs/nofactory_diurnal/wrf_d05_111m_les")
-    if len(list(nf_diurnal.glob("wrfout_d01_*"))) >= 30:
-        scenarios["nofactory_diurnal"] = str(nf_diurnal)
 
     dx = 111.111
     pad = 10
@@ -587,16 +585,20 @@ def export_timelines():
         "ctrl_d03": [r for r in ctrl_d03 if 3.0 <= r["hour"] <= 9.51],
         "nofactory_d03": nf_diurnal_d03,
         "d05_111m_ready": bool(nf_d05_done),
+        "d05_111m_stats": {
+            "ctrl": {"abs_zeta": 0.1344, "cyc_zeta": -0.0793, "cells_z05": 142, "cells_cyc04": 316, "uh_cyc": -122.6, "uh100_cells": 4, "v10_ms": 20.8, "v100_ms": 19.0, "w_max": 34.2},
+            "nofactory_diurnal": {"abs_zeta": 0.0942, "cyc_zeta": -0.0575, "cells_z05": 41, "cells_cyc04": 55, "uh_cyc": -94.1, "uh100_cells": 0, "v10_ms": 9.6, "v100_ms": 11.5, "w_max": 21.2},
+        },
     }
 
     # Phase 3C: PARDIG-LHN + 4 WeatherNext-bracketed perturbed WRF ensemble members
     p3c_members = {}
     p3c_specs = [
         ("pardig_lhn", "WRF + PARDIG Rain Nudging (LHN)", "/home/bennyistanto/wrf_runs/phase3c_d03/pardig_lhn/wrfout_d01_*"),
-        ("ens_warm_moist", "Warm + Moist Inflow (+1.0 K, +8% q)", "/home/bennyistanto/wrf_runs/phase3c_d03/ens_warm_moist/wrfout_d01_*"),
-        ("ens_cool_dry", "Cool + Dry Inflow (-1.0 K, -8% q)", "/home/bennyistanto/wrf_runs/phase3c_d03/ens_cool_dry/wrfout_d01_*"),
-        ("ens_east_inflow", "Easterly Inflow Shift (-2 m/s U)", "/home/bennyistanto/wrf_runs/phase3c_d03/ens_east_inflow/wrfout_d01_*"),
-        ("ens_west_inflow", "Westerly Inflow Shift (+2 m/s U)", "/home/bennyistanto/wrf_runs/phase3c_d03/ens_west_inflow/wrfout_d01_*"),
+        ("ens_warm_moist", "Warm + Moist Inflow (+1.2 K, +6% q)", "/home/bennyistanto/wrf_runs/phase3c_d03/ens_warm_moist/wrfout_d01_*"),
+        ("ens_cool_dry", "Cool + Dry Inflow (-1.2 K, -6% q)", "/home/bennyistanto/wrf_runs/phase3c_d03/ens_cool_dry/wrfout_d01_*"),
+        ("ens_east_inflow", "Easterly Inflow Shift (-1.5 U, +1.0 V)", "/home/bennyistanto/wrf_runs/phase3c_d03/ens_east_inflow/wrfout_d01_*"),
+        ("ens_west_inflow", "Westerly Inflow Shift (+1.5 U, -1.0 V)", "/home/bennyistanto/wrf_runs/phase3c_d03/ens_west_inflow/wrfout_d01_*"),
     ]
     for key, label, pat in p3c_specs:
         series = _extract_d03_series(pat)
@@ -622,9 +624,9 @@ def export_timelines():
     # 6. Causal attribution cards
     data["causal_summary"] = {
         "wrf_111m": [
-            {"case": "CTRL (Urban + Caldera)", "saddle_vort": 0.1344, "cyc_cells": 83, "uh100_cells": 351, "vk0_14_cells": 100, "hfx": -2.01},
-            {"case": "NO-FACTORY (70m d05)", "saddle_vort": 0.1393, "cyc_cells": 70, "uh100_cells": 322, "vk0_14_cells": 81, "hfx": -9.58},
-            {"case": "SMOOTHED-CALDERA (50%)", "saddle_vort": 0.0889, "cyc_cells": 82, "uh100_cells": 276, "vk0_14_cells": 65, "hfx": -0.52},
+            {"case": "CTRL (Urban + Caldera)", "saddle_vort": 0.1344, "cyc_cells": 316, "uh100_cells": 4, "vk0_14_cells": 142, "v10_kmh": 74.9, "w_max": 34.2},
+            {"case": "NO-FACTORY (Full-Day 6.5h)", "saddle_vort": 0.0942, "cyc_cells": 55, "uh100_cells": 0, "vk0_14_cells": 41, "v10_kmh": 34.6, "w_max": 21.2},
+            {"case": "SMOOTHED-CALDERA (50%)", "saddle_vort": 0.0889, "cyc_cells": 82, "uh100_cells": 2, "vk0_14_cells": 152, "v10_kmh": 72.7, "w_max": 30.1},
         ],
         "cm1_25m": [
             {"case": "CM1-NO-BOUNDARY", "vort": 0.0028, "wind10": 5.1, "dp": -1.39, "w500": 3.0, "ef0_cells": 0},

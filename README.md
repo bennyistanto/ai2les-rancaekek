@@ -35,7 +35,8 @@ At `6.95°S`, Earth's rotational Coriolis force ($f \approx -1.75 \times 10^{-5}
   - **10 m Sentinel-1 SAR (26 hours post-event):** Same-orbit (`rel_orbit = 98`) C-band backscatter change (`|ΔVV| >= 3.0 dB`) flags **`21.6%` (`26,290` pixels)** of Rancaekek's industrial roofs aligned along the simulated `111 m` rotating track.
 - **Causal Attribution (Volcanoes = Match, Factories = Fuel):**
   - *Volcanic rim is mandatory:* Removing the low-level caldera shear boundary (`CM1-NO-BOUNDARY`) drops cyclonic spin by **`-99.9%`** (`0.0028 s⁻¹`, peak wind `18 km/h`). Flattening the surrounding volcanic rim by 50% in real-terrain `111 m` WRF cuts saddle spin by **`-33.9%`** and strong-wind area by **`-35.0%`**.
-  - *Hot metal factory roofs intensify and sustain the funnel:* Replacing the warm urban surface layer with cool flooded rice paddies (`CM1 25 m COOL-SAWAH`, `-2.5 °C`) cuts peak spin by **`-55%`**, lowers peak winds from **`136` to `112 km/h`**, removes all **20 severe wind swath squares**, shrinks funnel height from `2.9 km` to `1.8 km`, and speeds up dissipation **7.4×**. Over a full 6.5-hour daytime `1 km` real-terrain test (`10:00 to 16:30 WIB`), converting factories back to flooded rice paddies cuts peak dry roof heating (`HFX`) by **66%** (`303 → 102 W/m²`), raises evaporative cooling (`LH`) from `54` to `573 W/m²`, keeps the valley `3.9 °C` cooler at `15:00 WIB`, and trims afternoon peak updraft (`-17%`) and basin rainfall (`-35%`).
+  - *Built-up urban and industrial roofs intensify and sustain the funnel:* Replacing the warm urban surface layer with cool flooded rice paddies (`CM1 25 m COOL-SAWAH`, `-2.5 °C`) cuts peak spin by **`-55%`**, lowers peak winds from **`136` to `112 km/h`**, removes all **20 severe wind swath squares**, shrinks funnel height from `2.9 km` to `1.8 km`, and speeds up dissipation **7.4×**. Over a full 6.5-hour daytime real-terrain cascade (`10:00 to 16:30 WIB`, `1 km → 333 m → 111 m LES`), converting East Bandung's built-up urban/industrial footprint back to flooded rice paddies cuts `1 km` dry roof heating (`HFX`) by **66%** (`303 → 102 W/m²`), raises evaporative cooling (`LH`) from `54` to `573 W/m²`, keeps the valley `3.9 °C` cooler at `15:00 WIB`, and inside the nested **`111 m` LES** slashes peak 10 m gusts by **`-54%`** (`75 → 35 km/h`), cuts strong clockwise vortex cells by **`-83%`** (`316 → 55`), and eliminates **100%** of extreme rotating-updraft cores (`4 → 0`).
+- **Perturbed Ensemble & Steering-Wind Audit:** Across four thermodynamic and wind inflow perturbations (`Warm+Moist`, `Cool+Dry`, `East Inflow`, `West Inflow`), every run still produces a `58 to 61 dBZ` East Bandung storm (`18.5 to 31.5 m/s` updrafts). Independent **NOAA GFS `0.25°`** (`06Z f003`) confirms ERA5's `700 to 500 hPa` `SE → NW` steering flow (`2.9 to 4.0 m/s` toward `326°–341°`), explaining why free-running simulations track along the exact WNW–ESE valley axis (`within 4°` of ITB's observed `NW → SE` damage swath across PT. Kahatex) while drifting westward.
 
 ---
 
@@ -59,8 +60,8 @@ ai2les-rancaekek/
 │   └── wsl2-wrf-cm1-setup.md               # WSL2 Debian WRF/WPS/CM1 installation guide
 ├── cm1_configs/                            # 50 m & 25 m CM1 core namelists, patch & valley soundings
 ├── wrf_configs/                            # 5-nest & 6-nest WRF-ARW / WRF-LES namelists
-├── figures/                                # 19 publication-grade verification & counterfactual plates
-├── notebooks/                              # 8 executed analysis & verification notebooks (01 to 08)
+├── figures/                                # 21 publication-grade verification & counterfactual plates + hero.png
+├── notebooks/                              # 9 executed analysis & verification notebooks (01 to 09)
 ├── src/
 │   ├── config.py                           # Event coordinates, UTC window & domain definitions
 │   ├── data/                               # Fetchers for PARDIG, WeatherNext 3, UKMO, Himawari-9, ERA5, S1/S2, DEM

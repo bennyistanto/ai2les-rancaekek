@@ -12,9 +12,25 @@ class BoundingBox:
 
 
 # Event epicenter: Rancaekek - Jatinangor - Cicalengka corridor (Eastern Bandung Basin)
-EVENT_NAME = "Rancaekek Tornado (21 Feb 2024)"
+EVENT_NAME = "Rancaekek Puting Beliung (21 Feb 2024)"
 EVENT_CENTER_LAT = -6.95
 EVENT_CENTER_LON = 107.76
+
+# Verified eyewitness & ITB field-survey reference points
+KAHATEX_LAT = -6.961347
+KAHATEX_LON = 107.7926873
+BLUE_DOME_MOSQUE_LAT = -6.965022
+BLUE_DOME_MOSQUE_LON = 107.805603
+
+# Observed ITB damage swath centerline (NW -> SE, Desa Sayang -> PT. Gistex -> PT. Kahatex -> Blue-Dome Mosque -> Borma Rancaekek)
+ITB_SWATH_LATLON = [
+    (-6.9425, 107.7680),
+    (-6.9475, 107.7775),
+    (-6.9540, 107.7860),
+    (-6.961347, 107.7926873),
+    (-6.965022, 107.805603),
+    (-6.966028, 107.808984),
+]
 
 # Key UTC timestamps (WIB = UTC + 7)
 SIM_START_UTC = "2024-02-21T00:00:00"      # 07:00 WIB (full morning solar heating cycle)
