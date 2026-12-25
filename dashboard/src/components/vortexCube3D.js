@@ -310,7 +310,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   const foot = document.createElement("div");
   foot.className = "screen-foot";
   foot.innerHTML = `
-    <span><strong>Tuned to real Rancaekek footage:</strong> Misty overcast storm haze, ragged swaying charcoal-grey column, pale ground mist skirt, and orbiting roofing debris (<a href="https://www.youtube.com/watch?v=Vv5r7SxFx5o" target="_blank" rel="noopener">BBC</a> · <a href="https://www.youtube.com/watch?v=9_ZCK_kYwHY" target="_blank" rel="noopener">Kompas</a>).</span>
+    <span><strong>References:</strong> Visuals tuned to Rancaekek footage (<a href="https://www.youtube.com/watch?v=Vv5r7SxFx5o" target="_blank" rel="noopener">BBC</a> · <a href="https://www.youtube.com/watch?v=9_ZCK_kYwHY" target="_blank" rel="noopener">Kompas</a> · <a href="https://www.google.com/maps/place/PT.+KAHATEX/@-6.961347,107.7926873,17z" target="_blank" rel="noopener">PT Kahatex Maps</a>) · Observed yellow swath from <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB Field Survey (25 Feb 2024)</a>.</span>
     <span style="font-size:0.78rem;">Scroll down for 7 interactive chapters ↓</span>
   `;
   screen.appendChild(foot);
@@ -1064,6 +1064,75 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         lbl.position.set(p.x, yT + pinH + 0.48, -p.y);
         adminGroup.add(lbl);
       }
+
+      // 5. Observed ITB Field Survey Damage Corridor (25 Feb 2024: NW -> SE, ~4-5 km x 516 m wide)
+      const obs = adminData.observed_itb_track;
+      if (obs && obs.points && obs.points.length >= 2) {
+        const pts2d = obs.points;
+        const halfW = (obs.width_km || 0.52) * 0.5;
+        // Build translucent golden-yellow ground swath ribbon draped on terrain
+        const ribbonVerts = [];
+        const ribbonIdx = [];
+        const centerPts3d = [];
+        for (let i = 0; i < pts2d.length; i++) {
+          const p = pts2d[i];
+          const prev = pts2d[Math.max(0, i - 1)];
+          const next = pts2d[Math.min(pts2d.length - 1, i + 1)];
+          let tx = next.x - prev.x, ty = next.y - prev.y;
+          const tl = Math.hypot(tx, ty) || 1;
+          tx /= tl; ty /= tl;
+          const nxL = -ty * halfW, nyL = tx * halfW;
+          const lx = p.x + nxL, ly = p.y + nyL;
+          const rx = p.x - nxL, ry = p.y - nyL;
+          const yL = sampleTerrainY(lx, ly, tMode) + 0.09;
+          const yR = sampleTerrainY(rx, ry, tMode) + 0.09;
+          const yC = sampleTerrainY(p.x, p.y, tMode) + 0.13;
+          ribbonVerts.push(lx, yL, -ly, rx, yR, -ry);
+          centerPts3d.push(new THREE.Vector3(p.x, yC, -p.y));
+          if (i < pts2d.length - 1) {
+            const b = i * 2;
+            ribbonIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          }
+        }
+        const ribGeo = new THREE.BufferGeometry();
+        ribGeo.setAttribute("position", new THREE.Float32BufferAttribute(ribbonVerts, 3));
+        ribGeo.setIndex(ribbonIdx);
+        ribGeo.computeVertexNormals();
+        adminGroup.add(new THREE.Mesh(
+          ribGeo,
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
+        ));
+
+        // Bold yellow-gold observed centerline + NW -> SE directional arrowhead at Borma end
+        const obsCurve = new THREE.CatmullRomCurve3(centerPts3d);
+        adminGroup.add(new THREE.Mesh(
+          new THREE.TubeGeometry(obsCurve, 32, 0.065, 6, false),
+          new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.96 })
+        ));
+        const pEnd = centerPts3d[centerPts3d.length - 1];
+        const pPrev = centerPts3d[centerPts3d.length - 2];
+        const dirV = new THREE.Vector3().subVectors(pEnd, pPrev).normalize();
+        const arrowCone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.24, 0.65, 10),
+          new THREE.MeshBasicMaterial({ color: 0xeab308 })
+        );
+        arrowCone.position.copy(pEnd).addScaledVector(dirV, 0.12);
+        arrowCone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirV);
+        adminGroup.add(arrowCone);
+
+        // Start (Desa Sayang), Blue-Dome Mosque, and End (Borma Rancaekek) reference labels
+        const pStart = pts2d[0];
+        const yS = sampleTerrainY(pStart.x, pStart.y, tMode);
+        const startLbl = makeCompactLabel("Observed Start · Sayang (NW)", "rgba(133,77,14,0.92)", "rgba(254,240,138,0.85)", "#fef9c3", 2.9, 0.40, 16);
+        startLbl.position.set(pStart.x, yS + 0.85, -pStart.y);
+        adminGroup.add(startLbl);
+
+        const pEnd2d = pts2d[pts2d.length - 1];
+        const yE = sampleTerrainY(pEnd2d.x, pEnd2d.y, tMode);
+        const endLbl = makeCompactLabel("Observed End · Borma (SE →)", "rgba(133,77,14,0.92)", "rgba(254,240,138,0.85)", "#fef9c3", 2.95, 0.40, 16);
+        endLbl.position.set(pEnd2d.x + 0.5, yE + 0.85, -pEnd2d.y);
+        adminGroup.add(endLbl);
+      }
     } else {
       for (const [name, [lx, ly, lh]] of Object.entries(landmarks)) {
         const isRanc = name.includes("Rancaekek");
@@ -1480,7 +1549,8 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         <div class="leg-row"><span class="sw" style="background:#26292e;"></span>Airborne Roofing Debris (Seng) &amp; Mist Skirt</div>
         <div class="leg-row"><span class="sw" style="background:#cbd5e1;border:1px solid #64748b;"></span>3D Storm Clouds &amp; Wispy Rain Curtains</div>
         <div class="leg-row"><span class="sw" style="background:rgba(14,165,233,0.45);border:1.5px solid #0284c7;"></span>Rain-Cooled Cold Pool &amp; Gust Front (ΔT &le; −1.5 °C)</div>
-        <div class="leg-row"><span class="sw ring-sw" style="border-color:#a2431a;"></span>Touchdown Core &amp; Storm Path</div>
+        <div class="leg-row"><span class="sw ring-sw" style="border-color:#a2431a;"></span>Simulated WRF Core &amp; Path (ESE → WNW)</div>
+        <div class="leg-row"><span class="sw" style="background:rgba(250,204,21,0.65);border:1.5px solid #ca8a04;"></span>Observed ITB Damage Swath (NW → SE · 4 km)</div>
         <hr class="leg-divider" />
         <h4>Ground, Land Cover &amp; BIG Borders</h4>
         <div class="leg-row"><span class="sw" style="background:#ad473b;"></span>Built-Up Urban &amp; Industrial Area</div>

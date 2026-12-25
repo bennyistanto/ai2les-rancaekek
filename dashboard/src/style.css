@@ -293,6 +293,65 @@
   line-height: 1.42;
 }
 
+/* High-contrast collapsible note above the 3D Cube explaining natural free-running track offset */
+.track-note-banner {
+  max-width: 1560px;
+  margin: 0 0 1.05rem;
+  padding: 0.65rem 1.05rem;
+  border-radius: 9px;
+  background: #eaf3fc;
+  border: 1px solid #b5d2f2;
+  border-left: 4px solid var(--accent-cyc);
+  color: #16324f;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.track-note-banner summary {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-size: 0.86rem;
+  color: #0e3a6e;
+}
+
+.track-note-banner summary::-webkit-details-marker {
+  display: none;
+}
+
+.track-note-banner .tn-title {
+  font-weight: 700;
+}
+
+.track-note-banner .tn-cue {
+  font-size: 0.74rem;
+  font-weight: 650;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #9ec2ea;
+  color: #164e8c;
+}
+
+.track-note-banner .tn-body {
+  margin-top: 0.6rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid #c9dff5;
+}
+
+.track-note-banner .tn-body a {
+  color: #0e3a6e;
+  text-decoration: underline;
+}
+
+.track-note-banner b {
+  color: #0b2645;
+}
+
 /* ---------- Main 3D Explorer Screen ---------- */
 .screen {
   max-width: 1560px;
@@ -1486,6 +1545,12 @@ details summary {
   background: #fdf6e3;
   border-color: #ecd189;
   color: #6b4e00;
+}
+
+.align-badge.diverge {
+  background: #fbf0eb;
+  border-color: #e3b49f;
+  color: #8c3114;
 }
 
 .inst-quote {

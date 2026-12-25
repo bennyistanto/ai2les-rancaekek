@@ -145,6 +145,16 @@ const plateUrls = {
   </div>
 </div>
 
+<details class="track-note-banner">
+  <summary>
+    <span class="tn-title">Transparent model audit: Simulated track vs. Observed ITB swath</span>
+    <span class="tn-cue">Click to show / hide</span>
+  </summary>
+  <div class="tn-body">
+    Starting a 3D WRF simulation requires a complete vertical column (~37 pressure levels + 4 soil layers), making <b>25 km ERA5</b> the only complete open historical dataset for February 2024 (<b>WeatherNext 3 0.05°</b> and historical <b>UKMO 10 km</b> only expose surface or limited fields). On the 3D terrain below, the <b>yellow corridor</b> shows <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB's real field damage swath</a> (<b>NW → SE</b> from Sayang across PT. Kahatex to Borma Rancaekek), while the <b>red track</b> shows the free-running 111 m WRF core. Both align on the exact same WNW–ESE valley axis (within 4°), but because ERA5's mid-level 700 hPa winds blew SE → NW while low-level 850 hPa inflow blew eastward, the free-running storm drifted <b>ESE → WNW</b> roughly 2 to 4 km west of PT. Kahatex (with weaker secondary vortices within 1 km). Read the 3D cube as an honest physical mechanism test rather than a street-corner GPS replay.
+  </div>
+</details>
+
 <div id="sec-cube"></div>
 
 ```js

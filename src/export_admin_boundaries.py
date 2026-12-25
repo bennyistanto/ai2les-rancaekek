@@ -159,7 +159,7 @@ def main():
 
     # 3. Curated Points of Interest (POIs) in East Bandung Basin
     poi_specs = [
-        ("PT Kahatex (Rancaekek)", "factory", -6.954, 107.768),
+        ("PT Kahatex (Rancaekek)", "factory", -6.961347, 107.7926873),
         ("Stasiun Rancaekek", "poi", -6.956, 107.760),
         ("UNPAD / Jatinangor", "poi", -6.926, 107.774),
         ("Tol Cileunyi", "poi", -6.942, 107.743),
@@ -173,12 +173,32 @@ def main():
             px, py = to_xy(lo, la)
             pois.append({"name": name, "kind": kind, "x": px, "y": py, "lat": la, "lon": lo})
 
+    # 4. Observed ITB Field Survey Damage Track (25 Feb 2024, NW -> SE, ~516 m wide)
+    obs_specs = [
+        ("Desa Sayang / Cintamulya (Observed Start)", -6.9425, 107.7680),
+        ("Cintamulya Corridor", -6.9475, 107.7775),
+        ("PT. Gistex / North Rancaekek", -6.9540, 107.7860),
+        ("PT. Kahatex (Verified Footage)", -6.961347, 107.7926873),
+        ("Blue-Dome Mosque (Jl. Raya Rancaekek)", -6.965022, 107.805603),
+        ("Borma Toserba Rancaekek (Observed End)", -6.966028, 107.808984),
+    ]
+    observed_itb_track = {
+        "source": "ITB Lab Meteorologi Terapan (25 Feb 2024) + Geolocated Footage",
+        "width_km": 0.52,
+        "direction": "NW to SE (~15 km/h)",
+        "points": [
+            {"name": nm, "lat": la, "lon": lo, "x": to_xy(lo, la)[0], "y": to_xy(lo, la)[1]}
+            for nm, la, lo in obs_specs
+        ],
+    }
+
     payload = {
         "source": "BIG Indonesia Standardized Boundaries (2026-06-01)",
         "kab_lines": kab_lines,
         "kec_lines": kec_lines,
         "kec_labels": kec_labels,
         "pois": pois,
+        "observed_itb_track": observed_itb_track,
     }
     OUT_JSON.write_text(json.dumps(payload, separators=(",", ":")))
     print(f"Wrote {OUT_JSON.name} ({OUT_JSON.stat().st_size/1024:.1f} KB): {len(kab_lines)} kab lines, {len(kec_lines)} kec lines, {len(kec_labels)} kec labels, {len(pois)} POIs")

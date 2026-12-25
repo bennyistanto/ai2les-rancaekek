@@ -9,6 +9,10 @@
 
 > **Experimental weekend project:** This repository is a casual personal project built on weekends to study how volcanic topography, urban surface heat, global AI weather forecasts, and open physics models interact. Real weather is far more complex than any desktop simulation, so parts of this reconstruction are simplified and may not be 100% accurate. Treat this as an open learning experiment rather than an official weather report or BMKG advisory.
 
+[![Rancaekek Puting Beliung Interactive 3D Explorer](figures/hero.png)](https://bennyistanto.github.io/ai2les-rancaekek/)
+
+*Preview of the [Interactive 3D Explorer](https://bennyistanto.github.io/ai2les-rancaekek/) (click image to launch): 10 m ESA WorldCover + 30 m hillshade terrain, draped BIG Kecamatan/Kabupaten borders, cyan cold-pool gust front, 3D storm clouds, and billowing whirlwind lifecycle.*
+
 ---
 
 ## Overview
