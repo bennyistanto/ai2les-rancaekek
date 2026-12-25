@@ -1,0 +1,1538 @@
+import * as d3 from "d3";
+
+const INK = "#0b0b0b";
+const INK2 = "#52514e";
+const INK3 = "#898781";
+const RULE = "#e1e0d9";
+const HOT = "#a2431a";
+const CYC = "#1d5fb0";
+const WARN = "#d9783c";
+const SLATE = "#4f6475";
+const GREEN = "#2f6f44";
+
+const utcToWib = (hr) => {
+  const w = hr + 7;
+  const hh = Math.floor(w) % 24;
+  const mm = Math.round((w - Math.floor(w)) * 60) % 60;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+};
+
+// ============================================================================
+// 1. WHY SHOULDN'T THIS TORNADO HAVE HAPPENED? (Oklahoma vs. Rancaekek)
+// ============================================================================
+export function createTornadoRecipeVisual() {
+  const card = document.createElement("div");
+  card.className = "ed-card";
+  card.innerHTML = `
+    <h3>Classic Mid-Latitude Rotating Storm vs. Rancaekek (6.95°S)</h3>
+    <p class="fine">Each bar compares how much of each classic severe-whirlwind ingredient was present on 21 February 2024. Hover or tap a row to see why Rancaekek broke the usual pattern.</p>
+  `;
+
+  const rows = [
+    {
+      name: "1. Earth's spin help (Coriolis)",
+      plain: "Helps large storms start rotating",
+      ok: 100, okLbl: "Strong (35°N · US Plains)",
+      rk: 17,  rkLbl: "6× weaker (6.95°S · near Equator)",
+      status: "Missing",
+      note: "Close to the equator, Earth's rotation barely twists winds at all, one reason Indonesia rarely sees long-lived rotating storms.",
+    },
+    {
+      name: "2. High-altitude wind twist (Shear)",
+      plain: "Tilts spinning air into a deep funnel",
+      ok: 92,  okLbl: "~25 m/s wind difference (0 to 6 km)",
+      rk: 8,   rkLbl: "Only 1.9 m/s, nearly calm aloft",
+      status: "Missing",
+      note: "Standard severe-storm checklists look for strong upper-level wind shear. On 21 Feb 2024, upper winds over Bandung were almost flat.",
+    },
+    {
+      name: "3. Afternoon heat & moisture fuel",
+      plain: "Buoyancy energy (CAPE) powering updrafts",
+      ok: 82,  okLbl: "~2,500 J/kg (typical severe day)",
+      rk: 100, rkLbl: "3,022 J/kg + zero lid (very unstable)",
+      status: "Extreme",
+      note: "A cloudless, sun-baked morning turned the humid Bandung valley floor into a warm pocket packed with buoyant storm energy.",
+    },
+    {
+      name: "4. Local ground trap (Bowl + Roofs)",
+      plain: "Volcanic slopes + hot corrugated metal",
+      ok: 15,  okLbl: "Flat open plains",
+      rk: 100, rkLbl: "1,818 m volcanic rim + hot factory belt",
+      status: "The Local Driver",
+      note: "Where upper-level wind shear was missing, Mt. Manglayang and Mt. Geulis funneled colliding mountain winds right onto Rancaekek's sun-heated factories.",
+    },
+  ];
+
+  const width = 760, rowH = 82, topPad = 24;
+  const height = topPad + rows.length * rowH + 14;
+  const leftCol = 235, barW = 350;
+
+  const svg = d3.create("svg")
+    .attr("viewBox", [0, 0, width, height])
+    .style("width", "100%").style("height", "auto")
+    .style("font-family", "system-ui, -apple-system, sans-serif");
+
+  // Legend top
+  svg.append("rect").attr("x", leftCol).attr("y", 4).attr("width", 12).attr("height", 8).attr("rx", 2).attr("fill", "#c9c6bc");
+  svg.append("text").attr("x", leftCol + 17).attr("y", 11.5).attr("font-size", 10.5).attr("fill", INK2).text("Classic Mid-Latitude Storm");
+  svg.append("rect").attr("x", leftCol + 175).attr("y", 4).attr("width", 12).attr("height", 8).attr("rx", 2).attr("fill", HOT);
+  svg.append("text").attr("x", leftCol + 192).attr("y", 11.5).attr("font-size", 10.5).attr("font-weight", 650).attr("fill", INK).text("Rancaekek (21 Feb 2024)");
+
+  const detailBox = document.createElement("div");
+  detailBox.className = "reading-box";
+  detailBox.style.marginTop = "0.75rem";
+  detailBox.innerHTML = `<strong>${rows[3].name}:</strong> ${rows[3].note}`;
+
+  rows.forEach((r, idx) => {
+    const y0 = topPad + idx * rowH;
+    const g = svg.append("g").style("cursor", "pointer");
+
+    g.append("rect")
+      .attr("x", 0).attr("y", y0).attr("width", width).attr("height", rowH - 6).attr("rx", 8)
+      .attr("fill", idx === 3 ? "#fbf3ee" : "transparent")
+      .attr("stroke", idx === 3 ? "#e7b59e" : RULE)
+      .attr("stroke-width", 1);
+
+    g.append("text").attr("x", 12).attr("y", y0 + 28).attr("font-size", 12.2).attr("font-weight", 700).attr("fill", INK).text(r.name);
+    g.append("text").attr("x", 12).attr("y", y0 + 46).attr("font-size", 10.5).attr("fill", INK2).text(r.plain);
+
+    // Oklahoma bar
+    g.append("rect").attr("x", leftCol).attr("y", y0 + 16).attr("width", (r.ok / 100) * barW).attr("height", 13).attr("rx", 3).attr("fill", "#cbc8be");
+    g.append("text").attr("x", leftCol + (r.ok / 100) * barW + 7).attr("y", y0 + 26.5).attr("font-size", 10).attr("fill", INK2).text(r.okLbl);
+
+    // Rancaekek bar
+    const barColor = r.status === "Missing" ? CYC : HOT;
+    g.append("rect").attr("x", leftCol).attr("y", y0 + 36).attr("width", Math.max(10, (r.rk / 100) * barW)).attr("height", 16).attr("rx", 3).attr("fill", barColor);
+    g.append("text").attr("x", leftCol + Math.max(10, (r.rk / 100) * barW) + 7).attr("y", y0 + 48).attr("font-size", 10.5).attr("font-weight", 700).attr("fill", barColor).text(r.rkLbl);
+
+    g.on("mouseenter click", () => {
+      detailBox.innerHTML = `<strong>${r.name} (${r.status}):</strong> ${r.note}`;
+    });
+  });
+
+  card.append(svg.node(), detailBox);
+  return card;
+}
+
+// ============================================================================
+// 2. INTERACTIVE VOLCANIC BOWL CROSS-SECTION (Real 30 m DEM + 10 m WorldCover)
+// ============================================================================
+export function createVolcanicBowlSection(terrainData) {
+  const card = document.createElement("div");
+  card.className = "ed-card";
+
+  let scen = "real"; // "real" | "nofactory" | "flat"
+
+  const head = document.createElement("div");
+  head.className = "ctrl-strip";
+  head.innerHTML = `
+    <div>
+      <h3>Slice Through the Bandung Volcanic Bowl (North → South)</h3>
+      <p class="fine" style="margin:0;">Real 30 m satellite elevation from Mt. Manglayang down across Rancaekek's factories and rice paddies. Switch the landscape below to preview the digital experiments.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Landscape experiment">
+      <button data-sc="real" aria-pressed="true">Real Landscape</button>
+      <button data-sc="nofactory" aria-pressed="false">Remove Factories</button>
+      <button data-sc="flat" aria-pressed="false">Flatten Volcanoes (−50%)</button>
+    </div>
+  `;
+
+  const chartWrap = document.createElement("div");
+  const noteStrip = document.createElement("div");
+  noteStrip.className = "reading-box";
+  noteStrip.style.marginTop = "0.7rem";
+
+  // Extract a real N-S transect cutting right through Mt. Manglayang -> Rancaekek factories -> Sawah
+  const { nx, ny, hgt_ctrl, hgt_flat, lu, dx_km } = terrainData;
+  const colIdx = Math.round(nx * 0.44); // cuts through Manglayang slope & Rancaekek factory corridor
+  const profile = [];
+  for (let j = ny - 1; j >= 0; j--) {
+    const distKm = (ny - 1 - j) * dx_km;
+    profile.push({
+      d: distKm,
+      hReal: hgt_ctrl[j][colIdx],
+      hFlat: hgt_flat[j][colIdx],
+      lu: lu[j][colIdx],
+    });
+  }
+
+  function render() {
+    chartWrap.innerHTML = "";
+    const width = 820, height = 310;
+    const m = { top: 34, right: 26, bottom: 44, left: 56 };
+    const x = d3.scaleLinear().domain([0, d3.max(profile, d => d.d)]).range([m.left, width - m.right]);
+    const y = d3.scaleLinear().domain([580, 1950]).range([height - m.bottom, m.top]);
+
+    const svg = d3.create("svg")
+      .attr("viewBox", [0, 0, width, height])
+      .style("width", "100%").style("height", "auto")
+      .style("font-family", "system-ui, -apple-system, sans-serif");
+
+    // Soft sky background
+    svg.append("rect").attr("x", m.left).attr("y", m.top)
+      .attr("width", width - m.left - m.right).attr("height", height - m.top - m.bottom)
+      .attr("fill", "#f8fafc");
+
+    // Grid
+    svg.append("g").attr("transform", `translate(${m.left},0)`)
+      .call(d3.axisLeft(y).ticks(5).tickFormat(d => `${d} m`).tickSize(-(width - m.left - m.right)))
+      .call(g => g.select(".domain").remove())
+      .call(g => g.selectAll(".tick line").attr("stroke", "#e8e7e0"))
+      .call(g => g.selectAll(".tick text").attr("fill", INK2).attr("font-size", 10));
+
+    svg.append("g").attr("transform", `translate(0,${height - m.bottom})`)
+      .call(d3.axisBottom(x).ticks(8).tickFormat(d => `${d.toFixed(0)} km`))
+      .call(g => g.select(".domain").attr("stroke", RULE))
+      .call(g => g.selectAll(".tick text").attr("fill", INK2).attr("font-size", 10));
+
+    svg.append("text").attr("x", (m.left + width - m.right) / 2).attr("y", height - 8)
+      .attr("text-anchor", "middle").attr("font-size", 10.5).attr("fill", INK2)
+      .text("Distance North → South across East Bandung Basin (km)");
+
+    // Ghost real-volcano outline when flattened
+    if (scen === "flat") {
+      const ghostLine = d3.line().x(d => x(d.d)).y(d => y(d.hReal)).curve(d3.curveMonotoneX);
+      svg.append("path").datum(profile).attr("fill", "none").attr("stroke", "#b5b2a8")
+        .attr("stroke-width", 1.5).attr("stroke-dasharray", "4,3").attr("d", ghostLine);
+      svg.append("text").attr("x", x(2.8)).attr("y", y(1640)).attr("font-size", 9.8).attr("fill", INK3)
+        .text("Original Mt. Manglayang peak (removed)");
+    }
+
+    // Active terrain fill
+    const getH = (d) => (scen === "flat" ? d.hFlat : d.hReal);
+    const area = d3.area().x(d => x(d.d)).y0(y(580)).y1(d => y(getH(d))).curve(d3.curveMonotoneX);
+    svg.append("path").datum(profile).attr("fill", "#e5e2d7").attr("d", area);
+
+    // Land-cover ribbon painted right along the surface!
+    const segW = (width - m.left - m.right) / profile.length + 1;
+    profile.forEach((p, idx) => {
+      let code = p.lu;
+      if (scen === "nofactory" && code === 13) code = 12;
+      const col = code === 13 ? "#c24538" : code === 12 ? "#8da342" : "#2f6f44";
+      svg.append("rect")
+        .attr("x", x(p.d) - segW / 2)
+        .attr("y", y(getH(p)) - 4)
+        .attr("width", segW)
+        .attr("height", 8)
+        .attr("fill", col);
+    });
+
+    // Surface crisp line
+    const line = d3.line().x(d => x(d.d)).y(d => y(getH(d))).curve(d3.curveMonotoneX);
+    svg.append("path").datum(profile).attr("fill", "none").attr("stroke", INK).attr("stroke-width", 1.4).attr("d", line);
+
+    // Airflow conceptual arrows!
+    const defs = svg.append("defs");
+    const addMarker = (id, col) => {
+      defs.append("marker").attr("id", id).attr("viewBox", "0 0 10 10").attr("refX", 7).attr("refY", 5)
+        .attr("markerWidth", 6).attr("markerHeight", 6).attr("orient", "auto")
+        .append("path").attr("d", "M 0 1 L 9 5 L 0 9 z").attr("fill", col);
+    };
+    addMarker("arr-blue", CYC);
+    addMarker("arr-hot", HOT);
+
+    // Mountain downslope wind arrow (weaker when flattened!)
+    const slopeOpacity = scen === "flat" ? 0.35 : 0.92;
+    svg.append("path")
+      .attr("d", scen === "flat"
+        ? `M ${x(1.5)} ${y(1180)} Q ${x(5.0)} ${y(960)} ${x(9.5)} ${y(820)}`
+        : `M ${x(1.5)} ${y(1660)} Q ${x(4.6)} ${y(1120)} ${x(9.6)} ${y(810)}`)
+      .attr("fill", "none").attr("stroke", CYC).attr("stroke-width", scen === "flat" ? 1.8 : 2.8)
+      .attr("opacity", slopeOpacity).attr("marker-end", "url(#arr-blue)");
+
+    svg.append("text").attr("x", x(4.2)).attr("y", y(scen === "flat" ? 1140 : 1460))
+      .attr("font-size", 10.5).attr("font-weight", 700).attr("fill", CYC)
+      .text(scen === "flat" ? "Weaker valley breeze (−34% spin)" : "Cool air slides off Mt. Manglayang");
+
+    // Thermal updraft rising from Rancaekek factories (weaker if nofactory!)
+    const heatStrong = scen !== "nofactory";
+    svg.append("path")
+      .attr("d", `M ${x(10.8)} ${y(740)} C ${x(10.6)} ${y(1080)}, ${x(11.3)} ${y(1350)}, ${x(11.0)} ${y(heatStrong ? 1820 : 1380)}`)
+      .attr("fill", "none").attr("stroke", heatStrong ? HOT : SLATE)
+      .attr("stroke-width", heatStrong ? 3.2 : 1.8)
+      .attr("stroke-dasharray", heatStrong ? "none" : "5,3")
+      .attr("marker-end", "url(#arr-hot)");
+
+    svg.append("text").attr("x", x(11.5)).attr("y", y(heatStrong ? 1740 : 1420))
+      .attr("font-size", 10.5).attr("font-weight", 700).attr("fill", heatStrong ? HOT : SLATE)
+      .text(heatStrong ? "Hot metal roofs launch rising air (+2.5 °C)" : "Cool rice paddies weaken low-level lift");
+
+    // Landmarks
+    svg.append("text").attr("x", x(1.2)).attr("y", y(scen === "flat" ? 1270 : 1850))
+      .attr("font-size", 10.5).attr("font-weight", 700).attr("fill", INK)
+      .text(scen === "flat" ? "Mt. Manglayang (halved)" : "Mt. Manglayang (1,818 m)");
+    svg.append("text").attr("x", x(10.8)).attr("y", y(625)).attr("text-anchor", "middle")
+      .attr("font-size", 10.5).attr("font-weight", 700).attr("fill", heatStrong ? HOT : GREEN)
+      .text(heatStrong ? "Rancaekek Factory Belt (675 m)" : "Flooded Sawah Replacement (675 m)");
+    svg.append("text").attr("x", x(16.8)).attr("y", y(625)).attr("text-anchor", "middle")
+      .attr("font-size", 10).attr("fill", GREEN)
+      .text("Irrigated Rice Paddies (Sawah)");
+
+    chartWrap.append(svg.node());
+
+    noteStrip.innerHTML = scen === "real"
+      ? "<strong>Real Landscape:</strong> Rancaekek sits at 675 m directly beneath a 1,140 m volcanic drop-off. Cool air sliding down Mt. Manglayang collides with warm air rising off corrugated factory roofs along Jalan Raya Rancaekek."
+      : scen === "nofactory"
+      ? "<strong>Experiment 1, Remove Factories:</strong> Replacing all 10 m industrial roofs with flooded rice paddies cools the lowest air layer, shrinking high-wind area and dropping the 25 m core from 136 km/h back down to 112 km/h."
+      : "<strong>Experiment 2, Flatten Volcanoes (−50%):</strong> Cutting volcanic relief in half weakens saddle vorticity by −34% and shrinks strong wind coverage by −35%. Removing the mountain wind boundary entirely stops the whirlwind (−99.9%).";
+  }
+
+  head.querySelectorAll("button[data-sc]").forEach(b => {
+    b.onclick = () => {
+      scen = b.dataset.sc;
+      head.querySelectorAll("button[data-sc]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+      render();
+    };
+  });
+
+  render();
+  card.append(head, chartWrap, noteStrip);
+  return card;
+}
+
+// ============================================================================
+// 3. HOUR-BY-HOUR WIB TIMELINE (FIXED PARDIG + HIMAWARI-9 + MODELS)
+// ============================================================================
+export function createMultiModelTimeline(timelines) {
+  const card = document.createElement("div");
+  card.className = "ed-card";
+  card.innerHTML = `
+    <h3>Hour-by-Hour on 21 February 2024 (07:00 – 19:00 WIB)</h3>
+    <p class="fine">Three synchronized strips: <b>Top</b> = Valley ground temperature (°C), <b>Middle</b> = Real satellite rainfall vs. forecasts (mm/h), <b>Bottom</b> = Himawari-9 satellite cloud-top temperature plunging to −76 °C as the storm exploded. Hover anywhere to compare exact readings.</p>
+  `;
+
+  const width = 920, height = 470;
+  const m = { top: 24, right: 24, bottom: 38, left: 58 };
+
+  const svg = d3.create("svg")
+    .attr("viewBox", [0, 0, width, height])
+    .style("width", "100%").style("height", "auto")
+    .style("font-family", "system-ui, -apple-system, sans-serif");
+
+  const x = d3.scaleLinear().domain([0, 12]).range([m.left, width - m.right]);
+  const yTemp = d3.scaleLinear().domain([20.5, 32.5]).range([145, m.top]);
+  const yRain = d3.scaleLinear().domain([0, 16]).range([295, 178]);
+  const yBt   = d3.scaleLinear().domain([-85, 18]).range([height - m.bottom, 325]);
+
+  const addGrid = (yS, ticks, fmt = d => d) => {
+    svg.append("g").attr("transform", `translate(${m.left},0)`)
+      .call(d3.axisLeft(yS).ticks(ticks).tickFormat(fmt).tickSize(-(width - m.left - m.right)))
+      .call(g => g.select(".domain").remove())
+      .call(g => g.selectAll(".tick line").attr("stroke", "#ecebe4"))
+      .call(g => g.selectAll(".tick text").attr("fill", INK2).attr("font-size", 9.8));
+  };
+  addGrid(yTemp, 4, d => `${d}°`);
+  addGrid(yRain, 4);
+  addGrid(yBt, 4, d => `${d}°`);
+
+  // Dry sun-baked pocket shading (09:30–14:30 WIB = 2.5–7.5 UTC)
+  svg.append("rect").attr("x", x(2.5)).attr("width", x(7.5) - x(2.5))
+    .attr("y", m.top).attr("height", height - m.top - m.bottom)
+    .attr("fill", "#fdf6e3").attr("opacity", 0.52);
+  svg.append("text").attr("x", x(5.0)).attr("y", m.top + 13)
+    .attr("text-anchor", "middle").attr("fill", "#8a6200").attr("font-size", 9.8).attr("font-weight", 650)
+    .text("Clear sun-baked pocket (09:30–14:30 WIB · Zero satellite rain)");
+
+  // Observed tornado window band (15:30–16:00 WIB = 8.5–9.0 UTC)
+  svg.append("rect").attr("x", x(8.5)).attr("width", x(9.0) - x(8.5))
+    .attr("y", m.top).attr("height", height - m.top - m.bottom)
+    .attr("fill", HOT).attr("opacity", 0.13);
+  svg.append("text").attr("x", x(8.75)).attr("y", m.top + 13)
+    .attr("text-anchor", "middle").attr("fill", HOT).attr("font-size", 10).attr("font-weight", 750)
+    .text("Puting Beliung (15:30 to 16:00 WIB)");
+
+  // Strip labels
+  const addStripTitle = (txt, yc) => {
+    svg.append("text").attr("x", 14).attr("y", yc)
+      .attr("transform", `rotate(-90, 14, ${yc})`)
+      .attr("text-anchor", "middle").attr("font-size", 10).attr("font-weight", 700).attr("fill", INK2).text(txt);
+  };
+  addStripTitle("Ground Temp (°C)", (m.top + 145) / 2);
+  addStripTitle("Rain Rate (mm/h)", (178 + 295) / 2);
+  addStripTitle("Cloud Top (°C)", (325 + height - m.bottom) / 2);
+
+  // X-axis in WIB (local Bandung time)
+  svg.append("g").attr("transform", `translate(0,${height - m.bottom})`)
+    .call(d3.axisBottom(x).ticks(12).tickFormat(h => `${String(h + 7).padStart(2, "0")}:00`))
+    .call(g => g.select(".domain").attr("stroke", RULE))
+    .call(g => g.selectAll(".tick text").attr("fill", INK).attr("font-size", 10).attr("font-weight", 550));
+  svg.append("text").attr("x", width - m.right).attr("y", height - 6)
+    .attr("text-anchor", "end").attr("font-size", 9.8).attr("fill", INK3).text("Local Bandung Time (WIB = UTC + 7)");
+
+  // --- Panel 1: Temperature ---
+  if (timelines.weathernext3_0p05) {
+    svg.append("path").datum(timelines.weathernext3_0p05).attr("fill", CYC).attr("opacity", 0.14)
+      .attr("d", d3.area().x(d => x(d.hour)).y0(d => yTemp(d.t2m_p10)).y1(d => yTemp(d.t2m_p90)).curve(d3.curveMonotoneX));
+    svg.append("path").datum(timelines.weathernext3_0p05).attr("fill", "none").attr("stroke", CYC).attr("stroke-width", 2.3)
+      .attr("d", d3.line().x(d => x(d.hour)).y(d => yTemp(d.t2m)).curve(d3.curveMonotoneX));
+  }
+  if (timelines.wrf_d03) {
+    svg.append("path").datum(timelines.wrf_d03).attr("fill", "none").attr("stroke", HOT).attr("stroke-width", 2.2)
+      .attr("d", d3.line().x(d => x(d.hour)).y(d => yTemp(d.t2m)).curve(d3.curveMonotoneX));
+  }
+  if (timelines.ukmo_10km) {
+    svg.append("path").datum(timelines.ukmo_10km).attr("fill", "none").attr("stroke", WARN).attr("stroke-width", 1.8).attr("stroke-dasharray", "5,3")
+      .attr("d", d3.line().x(d => x(d.hour)).y(d => yTemp(d.t2m)).curve(d3.curveMonotoneX));
+  }
+
+  // Direct callout: UKMO cold bias
+  svg.append("text").attr("x", x(5.1)).attr("y", yTemp(24.7))
+    .attr("font-size", 9.4).attr("font-weight", 600).attr("fill", "#a45218")
+    .text("UKMO 10 km got tricked by early rain (−3.2 °C too cool)");
+
+  // --- Panel 2: Rainfall (FIXED PARDIG-NRT!) ---
+  if (timelines.pardig) {
+    svg.append("path").datum(timelines.pardig).attr("fill", CYC).attr("opacity", 0.22)
+      .attr("d", d3.area().x(d => x(d.hour)).y0(yRain(0)).y1(d => yRain(d.rain_mmh)).curve(d3.curveStepAfter));
+    svg.append("path").datum(timelines.pardig).attr("fill", "none").attr("stroke", CYC).attr("stroke-width", 2.2)
+      .attr("d", d3.line().x(d => x(d.hour)).y(d => yRain(d.rain_mmh)).curve(d3.curveStepAfter));
+    svg.append("text").attr("x", x(8.5) - 6).attr("y", yRain(14.36) + 3)
+      .attr("text-anchor", "end").attr("font-size", 9.6).attr("font-weight", 700).attr("fill", CYC)
+      .text("Observed burst: 14.4 mm/h →");
+  }
+  if (timelines.wrf_d03) {
+    svg.append("path").datum(timelines.wrf_d03).attr("fill", "none").attr("stroke", HOT).attr("stroke-width", 2.1)
+      .attr("d", d3.line().x(d => x(d.hour)).y(d => yRain(Math.min(15.5, d.rain_mmh))).curve(d3.curveMonotoneX));
+  }
+  if (timelines.ukmo_10km) {
+    svg.append("path").datum(timelines.ukmo_10km).attr("fill", "none").attr("stroke", WARN).attr("stroke-width", 1.7).attr("stroke-dasharray", "5,3")
+      .attr("d", d3.line().x(d => x(d.hour)).y(d => yRain(d.rain_mmh)).curve(d3.curveMonotoneX));
+  }
+
+  // --- Panel 3: Himawari-9 Cloud-Top Plunge ---
+  if (timelines.himawari_b13 && timelines.himawari_b13.length) {
+    svg.append("line").attr("x1", m.left).attr("x2", width - m.right)
+      .attr("y1", yBt(-60)).attr("y2", yBt(-60))
+      .attr("stroke", HOT).attr("stroke-dasharray", "3,3").attr("opacity", 0.55);
+    svg.append("text").attr("x", m.left + 6).attr("y", yBt(-60) - 4)
+      .attr("font-size", 9.2).attr("fill", HOT).text("Deep thunderstorm anvil threshold (−60 °C)");
+
+    svg.append("path").datum(timelines.himawari_b13).attr("fill", "#6366f1").attr("opacity", 0.14)
+      .attr("d", d3.area().x(d => x(d.hour)).y0(yBt(18)).y1(d => yBt(d.bt_min_c)).curve(d3.curveMonotoneX));
+    svg.append("path").datum(timelines.himawari_b13).attr("fill", "none").attr("stroke", "#4338ca").attr("stroke-width", 2.4)
+      .attr("d", d3.line().x(d => x(d.hour)).y(d => yBt(d.bt_min_c)).curve(d3.curveMonotoneX));
+
+    svg.append("text").attr("x", x(9.05)).attr("y", yBt(-76.2) + 3)
+      .attr("font-size", 9.6).attr("font-weight", 700).attr("fill", "#4338ca")
+      .text("−76.2 °C overshooting top (~15 km high)");
+  }
+
+  const keys = document.createElement("div");
+  keys.style.cssText = "display:flex;flex-wrap:wrap;gap:0.35rem 1.15rem;font-size:0.78rem;color:#52514e;margin:0 0 0.55rem;";
+  keys.innerHTML = `
+    <span><i style="display:inline-block;width:16px;border-top:2.5px solid ${CYC};vertical-align:middle;margin-right:5px;"></i>Real Satellite Rain (PARDIG-NRT) &amp; WeatherNext 3 (0.05° Temp)</span>
+    <span><i style="display:inline-block;width:16px;border-top:2.5px solid ${HOT};vertical-align:middle;margin-right:5px;"></i>1 km WRF Model</span>
+    <span><i style="display:inline-block;width:16px;border-top:2px dashed ${WARN};vertical-align:middle;margin-right:5px;"></i>UK Met Office 10 km Forecast</span>
+    <span><i style="display:inline-block;width:16px;border-top:2.5px solid #4338ca;vertical-align:middle;margin-right:5px;"></i>Himawari-9 Cloud-Top Temp (°C)</span>
+  `;
+
+  const cursor = svg.append("line").attr("y1", m.top).attr("y2", height - m.bottom)
+    .attr("stroke", INK).attr("stroke-width", 1).attr("stroke-dasharray", "3,2").style("opacity", 0);
+
+  const readout = document.createElement("div");
+  readout.className = "reading-box";
+  readout.style.marginTop = "0.55rem";
+  readout.innerHTML = "<strong>Hover across the timeline</strong> to see exact Bandung temperatures, satellite rainfall, and cloud-top heights at any hour.";
+
+  svg.append("rect").attr("x", m.left).attr("y", m.top)
+    .attr("width", width - m.left - m.right).attr("height", height - m.top - m.bottom)
+    .attr("fill", "transparent")
+    .on("mousemove", (ev) => {
+      const [mx] = d3.pointer(ev);
+      const hr = Math.max(0, Math.min(12, x.invert(mx)));
+      cursor.attr("x1", x(hr)).attr("x2", x(hr)).style("opacity", 1);
+      const near = (arr) => arr && arr.length ? arr.reduce((a, b) => Math.abs(b.hour - hr) < Math.abs(a.hour - hr) ? b : a) : null;
+      const w3 = near(timelines.weathernext3_0p05), wd = near(timelines.wrf_d03), uk = near(timelines.ukmo_10km), pg = near(timelines.pardig);
+      const hm = (timelines.himawari_b13 && hr >= 7.4 && hr <= 9.6) ? near(timelines.himawari_b13) : null;
+      readout.innerHTML = `<strong>${utcToWib(hr)} WIB</strong> (${String(Math.floor(hr)).padStart(2,"0")}:${String(Math.round((hr%1)*60)%60).padStart(2,"0")} UTC) · `
+        + (w3 ? `WeatherNext 3: <b style="color:${CYC};">${w3.t2m}°C</b> · ` : "")
+        + (wd ? `1 km WRF: <b style="color:${HOT};">${wd.t2m}°C</b>, ${wd.rain_mmh} mm/h · ` : "")
+        + (uk ? `UKMO 10 km: <b>${uk.t2m}°C</b>, ${uk.rain_mmh} mm/h · ` : "")
+        + (pg ? `Satellite Rain: <b style="color:${CYC};">${pg.rain_mmh} mm/h</b>` : "")
+        + (hm ? ` · Cloud Top: <b style="color:#4338ca;">${hm.bt_min_c}°C</b>` : "");
+    })
+    .on("mouseleave", () => cursor.style("opacity", 0));
+
+  card.append(keys, svg.node(), readout);
+  return card;
+}
+
+// ============================================================================
+// 4. INTERACTIVE 40× ZOOM MICROSCOPE (Pixel vs. Football Field + Cascade)
+// ============================================================================
+export function createZoomMicroscopeLab(cascade) {
+  const card = document.createElement("div");
+  card.className = "ed-card";
+  card.innerHTML = `
+    <h3>Click a Resolution to See Why Coarse Forecasts Miss Puting Beliung</h3>
+    <p class="fine">A whirlwind funnel is only about 150 m wide. Select any grid size below to compare a single model pixel against a <b>100 m football field</b> and see how wind speed, suction, and spin jump across a 40× zoom.</p>
+  `;
+
+  let selectedIdx = cascade.length - 1; // default 25 m
+
+  const btnRow = document.createElement("div");
+  btnRow.className = "atlas-tabs";
+  const labels = ["1,000 m · City Forecast", "333 m · Sub-km", "111 m · Valley LES", "37 m · Real Terrain", "50 m · Core Test", "25 m · Vortex Core"];
+  cascade.forEach((d, i) => {
+    const b = document.createElement("button");
+    b.textContent = labels[i] || `${d.dx_m} m`;
+    b.setAttribute("aria-pressed", i === selectedIdx ? "true" : "false");
+    b.onclick = () => {
+      selectedIdx = i;
+      btnRow.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", j === i ? "true" : "false"));
+      render();
+    };
+    btnRow.appendChild(b);
+  });
+
+  const body = document.createElement("div");
+  body.style.cssText = "display:grid;grid-template-columns:250px minmax(0,1fr);gap:1.1rem;align-items:center;";
+
+  const blueprint = document.createElement("div");
+  const chartBox = document.createElement("div");
+  body.append(blueprint, chartBox);
+
+  function render() {
+    const d = cascade[selectedIdx];
+    const kmh = Math.round(d.wind_ms * 3.6);
+    const mult = Math.round(d.vort / cascade[0].vort);
+
+    // Visual pixel vs. 150 m tornado eye & 100 m football pitch
+    blueprint.innerHTML = "";
+    const bpW = 240, bpH = 245;
+    const bp = d3.create("svg").attr("viewBox", [0, 0, bpW, bpH]).style("width", "100%");
+    bp.append("rect").attr("x", 4).attr("y", 4).attr("width", bpW - 8).attr("height", bpH - 8)
+      .attr("rx", 9).attr("fill", "#f8f7f2").attr("stroke", RULE);
+
+    // Draw 1,000 m box as outer frame (180 px = 1,000 m)
+    const boxSize = 166, bx = (bpW - boxSize) / 2, by = 22;
+    bp.append("rect").attr("x", bx).attr("y", by).attr("width", boxSize).attr("height", boxSize)
+      .attr("fill", "#ffffff").attr("stroke", "#c3c2b7").attr("stroke-dasharray", "3,2");
+
+    // Draw grid lines for chosen dx_m (capped cleanly)
+    const pxPerM = boxSize / 1000;
+    const cellPx = Math.max(4.15, d.dx_m * pxPerM);
+    const nCells = Math.round(boxSize / cellPx);
+    for (let k = 1; k < nCells; k++) {
+      const p = k * cellPx;
+      bp.append("line").attr("x1", bx + p).attr("x2", bx + p).attr("y1", by).attr("y2", by + boxSize)
+        .attr("stroke", "#d7e3f0").attr("stroke-width", d.dx_m <= 50 ? 0.45 : 0.9);
+      bp.append("line").attr("x1", bx).attr("x2", bx + boxSize).attr("y1", by + p).attr("y2", by + p)
+        .attr("stroke", "#d7e3f0").attr("stroke-width", d.dx_m <= 50 ? 0.45 : 0.9);
+    }
+
+    // Draw 150 m tornado funnel footprint in center
+    const eyeR = (150 / 2) * pxPerM;
+    bp.append("circle").attr("cx", bx + boxSize / 2).attr("cy", by + boxSize / 2).attr("r", eyeR)
+      .attr("fill", HOT).attr("opacity", 0.22).attr("stroke", HOT).attr("stroke-width", 2);
+    bp.append("circle").attr("cx", bx + boxSize / 2).attr("cy", by + boxSize / 2).attr("r", 2.5).attr("fill", HOT);
+
+    // Draw 100 m football field scale bar
+    bp.append("rect").attr("x", bx + 8).attr("y", by + boxSize - 18).attr("width", 100 * pxPerM).attr("height", 10)
+      .attr("fill", GREEN).attr("opacity", 0.78);
+    bp.append("text").attr("x", bx + 8 + 100 * pxPerM + 5).attr("y", by + boxSize - 10)
+      .attr("font-size", 8.8).attr("font-weight", 600).attr("fill", GREEN).text("100 m football field");
+
+    const cellsAcrossEye = (150 / d.dx_m).toFixed(1);
+    bp.append("text").attr("x", bpW / 2).attr("y", 15).attr("text-anchor", "middle")
+      .attr("font-size", 10).attr("font-weight", 700).attr("fill", INK)
+      .text(`1 km × 1 km box at ${d.dx_m} m grid`);
+    bp.append("text").attr("x", bpW / 2).attr("y", by + boxSize + 18).attr("text-anchor", "middle")
+      .attr("font-size", 10.5).attr("font-weight", 700).attr("fill", d.dx_m <= 50 ? HOT : INK2)
+      .text(d.dx_m >= 333 ? "Funnel is smaller than 1 pixel!" : `${cellsAcrossEye} pixels fit across the 150 m core`);
+    bp.append("text").attr("x", bpW / 2).attr("y", by + boxSize + 34).attr("text-anchor", "middle")
+      .attr("font-size", 9.6).attr("fill", INK2)
+      .text(`Spin: ${mult}× · Wind: ${kmh} km/h · Δp: ${d.dp_hpa} hPa`);
+
+    blueprint.append(bp.node());
+
+    // Right side: Log spin cascade chart with active highlight
+    chartBox.innerHTML = "";
+    const w = 520, h = 245, m = { top: 24, right: 16, bottom: 40, left: 52 };
+    const svg = d3.create("svg").attr("viewBox", [0, 0, w, h]).style("width", "100%");
+    const x = d3.scaleBand().domain(cascade.map(c => c.stage)).range([m.left, w - m.right]).padding(0.28);
+    const y = d3.scaleLog().domain([0.003, 12]).range([h - m.bottom, m.top]);
+
+    svg.append("g").attr("transform", `translate(${m.left},0)`)
+      .call(d3.axisLeft(y).ticks(4, ".3~g").tickSize(-(w - m.left - m.right)))
+      .call(g => g.select(".domain").remove())
+      .call(g => g.selectAll(".tick line").attr("stroke", "#ecebe4"))
+      .call(g => g.selectAll(".tick text").attr("fill", INK2).attr("font-size", 9.5));
+
+    svg.append("g").attr("transform", `translate(0,${h - m.bottom})`)
+      .call(d3.axisBottom(x))
+      .call(g => g.select(".domain").attr("stroke", RULE))
+      .call(g => g.selectAll("text").attr("fill", INK).attr("font-size", 9.6).attr("font-weight", 600));
+
+    svg.append("line").attr("x1", m.left).attr("x2", w - m.right)
+      .attr("y1", y(0.05)).attr("y2", y(0.05))
+      .attr("stroke", HOT).attr("stroke-dasharray", "4,3");
+    svg.append("text").attr("x", m.left + 4).attr("y", y(0.05) - 5)
+      .attr("font-size", 9).attr("font-weight", 650).attr("fill", HOT).text("Severe funnel spin threshold (0.05 s⁻¹)");
+
+    svg.selectAll("rect.bar").data(cascade).join("rect")
+      .attr("x", c => x(c.stage)).attr("width", x.bandwidth())
+      .attr("y", c => y(c.vort)).attr("height", c => y(0.003) - y(c.vort))
+      .attr("rx", 4)
+      .attr("fill", (_, i) => i === selectedIdx ? HOT : i >= 2 ? CYC : "#bdbab0")
+      .attr("opacity", (_, i) => i === selectedIdx ? 1 : 0.72)
+      .style("cursor", "pointer")
+      .on("click", (_, c) => {
+        selectedIdx = cascade.indexOf(c);
+        btnRow.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-pressed", j === selectedIdx ? "true" : "false"));
+        render();
+      });
+
+    svg.selectAll("text.val").data(cascade).join("text")
+      .attr("x", c => x(c.stage) + x.bandwidth() / 2)
+      .attr("y", c => y(c.vort) - 6)
+      .attr("text-anchor", "middle").attr("font-size", 9.4).attr("font-weight", 700)
+      .attr("fill", (_, i) => i === selectedIdx ? HOT : INK)
+      .text(c => `${Math.round(c.wind_ms * 3.6)} km/h`);
+
+    svg.append("text").attr("x", m.left).attr("y", 14).attr("font-size", 9.8).attr("font-weight", 650).attr("fill", INK2)
+      .text("Vertical Spin Strength (log scale) · Bar labels show Peak Wind Speed");
+
+    chartBox.append(svg.node());
+  }
+
+  render();
+  card.append(btnRow, body);
+  return card;
+}
+
+// ============================================================================
+// 5. MINUTE-BY-MINUTE COUNTERFACTUAL LAB + WAFFLE FOOTPRINT (25 m CM1)
+// ============================================================================
+export function createCounterfactualLab(cm1CubeData, onJump3D) {
+  const card = document.createElement("div");
+  card.className = "ed-card";
+
+  let metric = "wind"; // "wind" | "dp" | "vort"
+
+  const head = document.createElement("div");
+  head.className = "ctrl-strip";
+  head.innerHTML = `
+    <div>
+      <h3>Minute-by-Minute Experiment Inside the 25 m Vortex Core</h3>
+      <p class="fine" style="margin:0;">Watch how the whirlwind evolves for 24 minutes with <b>hot factory air</b> vs. <b>cool flooded rice paddies</b>. Click any minute to jump the 3D cube above straight to that moment.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Metric">
+      <button data-m="wind" aria-pressed="true">Wind Speed (km/h)</button>
+      <button data-m="dp" aria-pressed="false">Suction Vacuum (hPa)</button>
+      <button data-m="vort" aria-pressed="false">Clockwise Spin (s⁻¹)</button>
+    </div>
+  `;
+
+  const chartDiv = document.createElement("div");
+
+  // Waffle footprint comparison (heat-explorer signature!)
+  const waffleWrap = document.createElement("div");
+  waffleWrap.className = "waffle-wrap";
+  const makeWaffle = (nHit) => Array.from({ length: 40 }, (_, i) => `<i class="${i < nHit ? "hit" : ""}"></i>`).join("");
+  waffleWrap.innerHTML = `
+    <div class="waffle-box">
+      <h4>Real World · Hot Factory Air</h4>
+      <div class="w-sub"><b style="color:${HOT};">20 damaging wind squares</b> (25 m × 25 m ≥ 105 km/h)</div>
+      <div class="waffle" aria-label="20 out of 40 core grid squares reach EF0 tornado winds">${makeWaffle(20)}</div>
+    </div>
+    <div class="waffle-box">
+      <h4>What If? · Cool Rice-Paddy Air</h4>
+      <div class="w-sub"><b style="color:${CYC};">0 damaging wind squares</b> (100% of severe swath eliminated!)</div>
+      <div class="waffle" aria-label="0 out of 40 core grid squares reach EF0 tornado winds">${makeWaffle(0)}</div>
+    </div>
+  `;
+
+  const ctrl = cm1CubeData.runs.ctrl;
+  const cool = cm1CubeData.runs.coolsawah;
+
+  function render() {
+    chartDiv.innerHTML = "";
+    const width = 820, height = 285, m = { top: 24, right: 24, bottom: 38, left: 56 };
+    const svg = d3.create("svg").attr("viewBox", [0, 0, width, height]).style("width", "100%");
+    const x = d3.scaleLinear().domain([0, 24]).range([m.left, width - m.right]);
+
+    let y, getV, yLbl;
+    if (metric === "wind") {
+      y = d3.scaleLinear().domain([0, 152]).range([height - m.bottom, m.top]);
+      getV = d => d.v10_max * 3.6;
+      yLbl = "Ground-level Wind (km/h)";
+    } else if (metric === "dp") {
+      y = d3.scaleLinear().domain([-17, 1]).range([height - m.bottom, m.top]);
+      getV = d => d.dp_min;
+      yLbl = "Eye Pressure Drop (hPa)";
+    } else {
+      y = d3.scaleLinear().domain([0, 5.0]).range([height - m.bottom, m.top]);
+      getV = d => d.cyc_max;
+      yLbl = "Clockwise Spin Speed (s⁻¹)";
+    }
+
+    // Free-evolution shading (after minute 11, all artificial forcing turns OFF!)
+    svg.append("rect").attr("x", x(11)).attr("width", x(24) - x(11))
+      .attr("y", m.top).attr("height", height - m.top - m.bottom)
+      .attr("fill", "#f5f4ee");
+    svg.append("line").attr("x1", x(11)).attr("x2", x(11)).attr("y1", m.top).attr("y2", height - m.bottom)
+      .attr("stroke", INK3).attr("stroke-dasharray", "3,3");
+    svg.append("text").attr("x", x(11.4)).attr("y", m.top + 13).attr("font-size", 9.6).attr("font-weight", 650).attr("fill", INK2)
+      .text("Minute 11 → Storm runs 100% on its own (no nudging)");
+
+    // EF0 / EF1 bands when viewing wind
+    if (metric === "wind") {
+      svg.append("rect").attr("x", m.left).attr("width", width - m.left - m.right)
+        .attr("y", y(137)).attr("height", y(104.4) - y(137)).attr("fill", "#fdf6e3").attr("opacity", 0.72);
+      svg.append("rect").attr("x", m.left).attr("width", width - m.left - m.right)
+        .attr("y", m.top).attr("height", y(137) - m.top).attr("fill", "#fbf3ee").attr("opacity", 0.85);
+      svg.append("text").attr("x", width - m.right - 6).attr("y", y(108))
+        .attr("text-anchor", "end").attr("font-size", 9.4).attr("font-weight", 650).attr("fill", "#9a6b00").text("EF0 roof-damage range (105 to 137 km/h)");
+      svg.append("text").attr("x", width - m.right - 6).attr("y", y(141))
+        .attr("text-anchor", "end").attr("font-size", 9.4).attr("font-weight", 700).attr("fill", HOT).text("EF1 structural-damage range (≥ 138 km/h)");
+    }
+
+    svg.append("g").attr("transform", `translate(${m.left},0)`)
+      .call(d3.axisLeft(y).ticks(5).tickSize(-(width - m.left - m.right)))
+      .call(g => g.select(".domain").remove())
+      .call(g => g.selectAll(".tick line").attr("stroke", "#ecebe4"))
+      .call(g => g.selectAll(".tick text").attr("fill", INK2).attr("font-size", 9.8));
+
+    svg.append("g").attr("transform", `translate(0,${height - m.bottom})`)
+      .call(d3.axisBottom(x).ticks(12).tickFormat(d => `${d}m`))
+      .call(g => g.select(".domain").attr("stroke", RULE))
+      .call(g => g.selectAll(".tick text").attr("fill", INK2).attr("font-size", 9.8));
+
+    svg.append("text").attr("x", 14).attr("y", (m.top + height - m.bottom) / 2)
+      .attr("transform", `rotate(-90, 14, ${(m.top + height - m.bottom) / 2})`)
+      .attr("text-anchor", "middle").attr("font-size", 10).attr("font-weight", 700).attr("fill", INK2).text(yLbl);
+
+    // Null baseline (No Volcanoes)
+    const nullVal = metric === "wind" ? 18.4 : metric === "dp" ? -1.39 : 0.0028;
+    svg.append("line").attr("x1", m.left).attr("x2", width - m.right)
+      .attr("y1", y(nullVal)).attr("y2", y(nullVal))
+      .attr("stroke", "#9c9a90").attr("stroke-width", 1.8).attr("stroke-dasharray", "6,3");
+    svg.append("text").attr("x", m.left + 8).attr("y", y(nullVal) - 5)
+      .attr("font-size", 9.4).attr("fill", INK2)
+      .text("No Volcanoes (Flat Control): virtually no whirlwind forms");
+
+    const line = d3.line().x(d => x(d.t)).y(d => y(getV(d))).curve(d3.curveMonotoneX);
+    svg.append("path").datum(cool).attr("fill", "none").attr("stroke", CYC).attr("stroke-width", 2.4).attr("d", line);
+    svg.append("path").datum(ctrl).attr("fill", "none").attr("stroke", HOT).attr("stroke-width", 2.8).attr("d", line);
+
+    // Interactive dots on CTRL to click and jump the 3D cube!
+    svg.selectAll("circle.pt").data(ctrl).join("circle")
+      .attr("cx", d => x(d.t)).attr("cy", d => y(getV(d))).attr("r", 3.8)
+      .attr("fill", HOT).attr("stroke", "#ffffff").attr("stroke-width", 1.2)
+      .style("cursor", "pointer")
+      .on("click", (_, d) => {
+        if (onJump3D) {
+          onJump3D({ mode: "cm1", scenario: "ctrl", frameIdx: Math.round(d.t), preset: "inside" });
+          document.getElementById("sec-cube")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      })
+      .append("title").text(d => `Minute ${d.t}: click to inspect inside 3D Cube`);
+
+    // Peak callout
+    const peak = metric === "dp"
+      ? ctrl.reduce((a, b) => b.dp_min < a.dp_min ? b : a)
+      : ctrl.reduce((a, b) => getV(b) > getV(a) ? b : a);
+    svg.append("text").attr("x", x(peak.t) + 8).attr("y", y(getV(peak)) + (metric === "dp" ? 4 : -6))
+      .attr("font-size", 10).attr("font-weight", 700).attr("fill", HOT)
+      .text(metric === "wind" ? `Peak: 136 km/h (t = ${peak.t}m)` : metric === "dp" ? `Peak suction: −15.2 hPa` : `Peak spin: 4.46 s⁻¹`);
+
+    chartDiv.append(svg.node());
+  }
+
+  head.querySelectorAll("button[data-m]").forEach(b => {
+    b.onclick = () => {
+      metric = b.dataset.m;
+      head.querySelectorAll("button[data-m]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+      render();
+    };
+  });
+
+  render();
+  card.append(head, chartDiv, waffleWrap);
+  return card;
+}
+
+// ============================================================================
+// 6. HUMAN WIND-SPEED TRANSLATOR (0 -> 165 km/h Fujita Impact Gauge)
+// ============================================================================
+export function createWindImpactGauge() {
+  const card = document.createElement("div");
+  card.className = "ed-card";
+  card.innerHTML = `
+    <h3>How Fast Is 136 km/h? Translating Wind Speeds to Roof and Building Impact</h3>
+    <p class="fine">Wind-damage reference bands (using the international EF yardstick) plotted alongside four key simulation runs.</p>
+  `;
+
+  const width = 920, height = 165, m = { left: 26, right: 26 };
+  const svg = d3.create("svg").attr("viewBox", [0, 0, width, height]).style("width", "100%");
+  const x = d3.scaleLinear().domain([0, 165]).range([m.left, width - m.right]);
+
+  const bands = [
+    { a: 0, b: 62, c: "#eef2f6", lbl: "Everyday Breeze", tc: INK2 },
+    { a: 62, b: 105, c: "#f6ecd2", lbl: "Strong Gale (62–104 km/h)", tc: "#7c5b00" },
+    { a: 105, b: 138, c: "#f4cfb5", lbl: "EF0 · Peels Roofs (105–137)", tc: "#853812" },
+    { a: 138, b: 165, c: "#e8a58b", lbl: "EF1 · Structural Damage (138+)", tc: "#631e05" },
+  ];
+  bands.forEach(b => {
+    svg.append("rect").attr("x", x(b.a)).attr("y", 64).attr("width", x(b.b) - x(b.a)).attr("height", 30)
+      .attr("fill", b.c).attr("stroke", "#ffffff").attr("stroke-width", 1.5);
+    svg.append("text").attr("x", (x(b.a) + x(b.b)) / 2).attr("y", 83)
+      .attr("text-anchor", "middle").attr("font-size", 10).attr("font-weight", 700).attr("fill", b.tc).text(b.lbl);
+  });
+
+  const pins = [
+    { v: 18,  top: true,  lbl: "No Volcanoes", sub: "18 km/h", col: INK3 },
+    { v: 42,  top: false, lbl: "1 km City Forecast", sub: "42 km/h (misses it!)", col: SLATE },
+    { v: 75,  top: true,  lbl: "111 m Valley LES", sub: "75 km/h", col: CYC },
+    { v: 112, top: false, lbl: "25 m Cool Sawah", sub: "112 km/h (EF0)", col: CYC },
+    { v: 136, top: true,  lbl: "25 m Real World (Urban)", sub: "136 km/h (EF0 → EF1)", col: HOT },
+  ];
+
+  pins.forEach(p => {
+    const px = x(p.v);
+    const y1 = p.top ? 64 : 94;
+    const y2 = p.top ? 36 : 124;
+    svg.append("line").attr("x1", px).attr("x2", px).attr("y1", y1).attr("y2", y2).attr("stroke", p.col).attr("stroke-width", 2);
+    svg.append("circle").attr("cx", px).attr("cy", p.top ? 64 : 94).attr("r", 4.5).attr("fill", p.col).attr("stroke", "#fff").attr("stroke-width", 1.5);
+    svg.append("text").attr("x", px).attr("y", p.top ? 18 : 139)
+      .attr("text-anchor", px > width - 120 ? "end" : px < 90 ? "start" : "middle")
+      .attr("font-size", 10.6).attr("font-weight", 700).attr("fill", p.col).text(p.lbl);
+    svg.append("text").attr("x", px).attr("y", p.top ? 31 : 153)
+      .attr("text-anchor", px > width - 120 ? "end" : px < 90 ? "start" : "middle")
+      .attr("font-size", 9.6).attr("fill", INK2).text(p.sub);
+  });
+
+  card.append(svg.node());
+  return card;
+}
+
+// ============================================================================
+// 7. INTERACTIVE FORENSIC EVIDENCE ATLAS (6 Full-Res Scientific Plates)
+// ============================================================================
+export function createForensicAtlas(urls = {}) {
+  const plates = [
+    {
+      id: "sar",
+      tab: "1 · Space Radar (26h Later)",
+      img: urls.sar || "./figures/15_sentinel1_sar_damage_les_overlay.png",
+      title: "10 m Sentinel-1 Radar Sees the Roof-Damage Scar Through Clouds",
+      what: "Radar microwaves bounce differently off intact corrugated metal roofs versus peeled or torn roofs. Just 26 hours after the storm, Europe's Sentinel-1 satellite measured sharp backscatter disruption (|ΔVV| ≥ 3 dB) across 21.6% of Rancaekek's industrial belt (26,290 pixels).",
+      why: "This provides an independent, cloud-free damage map, and the 111 m simulation's rotating track cuts straight through that exact industrial strip.",
+    },
+    {
+      id: "himawari",
+      tab: "2 · Storm Growth From Orbit",
+      img: urls.himawari || "./figures/03_himawari9_bandung_500m_2km.png",
+      title: "Himawari-9 Captures an Overshooting Cloud Top (−76 °C)",
+      what: "Every 10 minutes from 35,786 km above Earth, Japan's Himawari-9 satellite watched a clear morning sky over East Bandung grow into a 15 km thunderhead right between 15:20 and 16:00 WIB.",
+      why: "Cloud tops colder than −70 °C confirm a very strong updraft punching into the upper troposphere, supplying the vertical suction that stretched ground-level spin into a funnel.",
+    },
+    {
+      id: "s2",
+      tab: "3 · Optical Factory Track",
+      img: urls.s2 || "./figures/12_sentinel2_rancaekek_les_overlay.png",
+      title: "Street-Level Alignment With PT Kahatex & Jalan Raya Rancaekek",
+      what: "Overlaying the 111 m WRF-LES clockwise spin corridor onto high-resolution Sentinel-2 imagery shows the simulated rotation hugging the border where white-roofed textile factories meet irrigated rice paddies.",
+      why: "The sharp temperature contrast between sun-heated metal roofs and flooded paddies sits right along the path where residents filmed the puting beliung.",
+    },
+    {
+      id: "swaths",
+      tab: "4 · 3-Way Valley Experiments",
+      img: urls.swaths || "./figures/13_causal_counterfactual_swaths.png",
+      title: "Real World vs. No Factories vs. 50% Flattened Volcanoes (111 m)",
+      what: "Side-by-side footprints of peak rotation, updraft helicity, and lowest-level wind across three real-terrain 111 m Large Eddy Simulations.",
+      why: "Flattening the volcanic rim cuts saddle rotation by −34% and strong-wind area by −35%; removing factories weakens near-ground heating and trims strong-wind coverage by −19% even over a short 70-minute window.",
+    },
+    {
+      id: "funnel25",
+      tab: "5 · Inside the 25 m Core",
+      img: urls.funnel25 || "./figures/19_cm1_25m_ef1_multivortex_funnel.png",
+      title: "25 m Core Model Recreates a Tight Multi-Vortex Funnel (136 km/h)",
+      what: "At 25 m grid spacing, the broad swirl resolves into a tight, clockwise 150 m funnel with −15.23 hPa central suction, 136 km/h surface winds, and a clear 20-cell severe wind swath.",
+      why: "When the lowest 1 km is cooled by −2.5 °C (simulating flooded rice paddies instead of hot factories), the funnel loses 55% of its spin and leaves zero severe swath cells.",
+    },
+    {
+      id: "funnel50",
+      tab: "6 · Vertical Funnel Collapse",
+      img: urls.funnel50 || "./figures/17_cm1_50m_vortex_core_dissection.png",
+      title: "Removing Shallow Heat Shrinks the Funnel Height From 2.9 km to 1.8 km",
+      what: "Vertical slices through the 50 m CM1 model compare the tall, coherent Urban funnel (left) against the shorter, rapidly fading Cool-Sawah funnel (right).",
+      why: "Shallow 0 to 3 km buoyancy did not just raise peak winds; it kept the rotating column intact 7.4× longer after initial forcing stopped.",
+    },
+  ];
+
+  let idx = 0;
+  const wrap = document.createElement("div");
+
+  const tabs = document.createElement("div");
+  tabs.className = "atlas-tabs";
+  plates.forEach((p, i) => {
+    const b = document.createElement("button");
+    b.textContent = p.tab;
+    b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+    b.onclick = () => {
+      idx = i;
+      tabs.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", j === i ? "true" : "false"));
+      render();
+    };
+    tabs.appendChild(b);
+  });
+
+  const grid = document.createElement("div");
+  grid.className = "blk";
+
+  const figBox = document.createElement("div");
+  figBox.className = "atlas-figure";
+  const sideBox = document.createElement("div");
+  sideBox.className = "blk-side";
+  grid.append(figBox, sideBox);
+
+  function render() {
+    const p = plates[idx];
+    figBox.innerHTML = `<img src="${p.img}" alt="${p.title}" loading="lazy" />`;
+    sideBox.innerHTML = `
+      <h3>${p.title}</h3>
+      <div class="reading-box"><strong>What you are seeing:</strong> ${p.what}</div>
+      <div class="verdict-pill blue"><strong>Why it matters:</strong> ${p.why}</div>
+      <p style="font-size:0.8rem;color:#898781;">Plate ${idx + 1} of ${plates.length} · Click the tabs above to inspect all six lines of independent satellite and simulation evidence.</p>
+    `;
+  }
+
+  render();
+  wrap.append(tabs, grid);
+  return wrap;
+}
+
+// ============================================================================
+// 8. INDONESIAN SCIENTIFIC PERSPECTIVES VS. OUR SIMULATION (BMKG / BRIN / IPB / ITB)
+// ============================================================================
+export function createInstitutionComparison() {
+  const items = [
+    {
+      org: "BMKG",
+      orgClass: "bmkg",
+      speaker: "Guswanto & Teguh Rahayu (BMKG)",
+      alignment: "Aligned · Station distance note",
+      alignClass: "nuance",
+      claim: "BMKG's Automatic Weather Station (AWS) in nearby Jatinangor recorded 36.8 km/h during the event, and BMKG classified the storm under Indonesia's standard term puting beliung.",
+      finding: "This simulation helps bridge how a nearby AWS can read 36.8 km/h while metal roofs peel off nearby. A 150 m funnel drops off rapidly with distance: even the 1 km WRF grid averages winds down to 42 km/h across a square kilometer. A station sitting outside the narrow core naturally measures the surrounding wind field rather than peak funnel-wall gusts.",
+      source: "BMKG Official Release / Detik (Feb 2024)",
+      url: "",
+    },
+    {
+      org: "BMKG",
+      orgClass: "bmkg",
+      speaker: "BMKG Meteorology Division",
+      alignment: "Aligned with model",
+      alignClass: "match",
+      claim: "Abundant wet-season moisture, warm surrounding seas, and strong local atmospheric instability drove rapid afternoon cumulonimbus growth between 15:30 and 16:00 WIB.",
+      finding: "Both ERA5 and my 1 km WRF profile confirm strong local convective fuel (SBCAPE = 3,022 J/kg with zero convective cap) and moist low-level inflow right ahead of the 15:30 to 16:00 WIB outbreak, with very weak large-scale wind shear aloft.",
+      source: "BMKG / Kompas (Feb 2024)",
+      url: "",
+    },
+    {
+      org: "BRIN",
+      orgClass: "brin",
+      speaker: "Dr. Erma Yulihastin (Climate & Atmosphere Research Center, BRIN)",
+      alignment: "Partly aligned · Scale nuance",
+      alignClass: "nuance",
+      claim: "Japanese Himawari satellite imagery captured the rotating cloud system over Rancaekek in real time (15:40 to 16:00 WIB), spanning a broad meso-scale circulation of several kilometers.",
+      finding: "My Himawari-9 infrared check confirms rapid, deep cumulonimbus growth right at 15:30 to 16:00 WIB (cloud tops dropping to −76.2 °C). Because Himawari-9 infrared pixels are 2 km wide (500 m visible), while the 25 m model puts the actual ground funnel near 150 m wide, the circular shape seen from orbit most likely reflects the parent storm cloud and overshooting top rather than the literal funnel eye itself.",
+      source: "Tempo.co (Feb 2024)",
+      url: "https://www.tempo.co/sains/puting-beliung-rancaekek-tertangkap-citra-satelit-jepang-dianggap-tak-biasanya-terjadi-83442",
+    },
+    {
+      org: "BRIN",
+      orgClass: "brin",
+      speaker: "Dr. Erma Yulihastin (BRIN)",
+      alignment: "Aligned with model",
+      alignClass: "match",
+      claim: "Land conversion from green areas to concrete and industrial metal roofs in Rancaekek raised afternoon surface heat, helping fuel the severe rotating storm.",
+      finding: "The counterfactual runs directly support this mechanism. Replacing the red factory belt with cool flooded rice paddies lowers low-level heat, reduces peak 25 m spin by 55%, drops peak winds from 136 to 112 km/h, and removes all 20 severe swath squares. These runs add one extra requirement: surrounding volcanic terrain was still needed to create the initial spin.",
+      source: "Detik / CNBC Indonesia (Feb 2024)",
+      url: "",
+    },
+    {
+      org: "IPB",
+      orgClass: "ipb",
+      speaker: "Kiki et al. (Dept. of Geophysics & Meteorology, IPB / BMKG)",
+      alignment: "Strongly aligned · Independent match",
+      alignClass: "match",
+      claim: "A 111 m convection-permitting WRF dynamical reconstruction of the Rancaekek event found a boundary-driven, non-supercell (landspout) pathway where gust-front convergence and low-level baroclinicity concentrated vorticity that was then stretched upward by convective updrafts.",
+      finding: "My independent 111 m WRF and 25 m CM1 simulations converge on the exact same physical mechanism: very weak upper-level shear (1.9 m/s), strong low-level convergence trapped along the volcanic basin and thermal boundary, and rapid vertical stretching into a narrow funnel. My counterfactual runs add attribution testing for urban heat vs. terrain.",
+      source: "Theoretical & Applied Climatology (2026) · ResearchGate",
+      url: "https://www.researchgate.net/publication/404934547_Capturing_an_elusive_tornado-like_vortex_puting_beliung_in_Indonesia_Multi-platform_observations_and_convection-permitting_WRF_dynamical_reconstruction",
+    },
+    {
+      org: "IPB",
+      orgClass: "ipb",
+      speaker: "IPB / BMKG Doctoral Radar Study",
+      alignment: "Aligned with model",
+      alignClass: "match",
+      claim: "Comparative weather radar analysis of Indonesian puting beliung events identifies 35 to 60 dBZ reflectivity (often forming a hook echo), 5 to 10 m s⁻¹ km⁻¹ horizontal shear, and Tornadic Vortex Detection (TVD) column heights between 1.2 and 3.1 km.",
+      finding: "The 25 m core model reproduces an explicit hook-echo reflectivity band peaking around 60 to 68 dBZ, and the simulated urban vortex column reaches 2.9 km height (shrinking to 1.8 km without urban heat), sitting squarely inside the 1.2 to 3.1 km Indonesian radar TVD range.",
+      source: "Jurnal Meteorologi dan Geofisika · ResearchGate",
+      url: "https://www.researchgate.net/publication/400345212_COMPARATIVE_ANALYSIS_OF_WEATHER_RADAR_SIGNATURES_OF_PUTING_BELIUNG_IN_INDONESIA",
+    },
+    {
+      org: "IPB",
+      orgClass: "ipb",
+      speaker: "Kiki, Koesmaryono, Hidayat, Perdinan & Permana (IPB / BMKG)",
+      alignment: "Aligned · National context",
+      alignClass: "match",
+      claim: "A 15-year spatiotemporal inventory (2010 to 2024) shows 63.3% of Indonesia's puting beliung strike Java, peaking in December to February, causing 184 fatalities, $25.8 million USD in damages (66% residential), and a 189% rise in infrastructure damage.",
+      finding: "This national baseline places the 21 February 2024 Rancaekek storm right at the peak of Java's DJF season and explains why rapid peri-urban expansion across Java's mountain basins (replacing wet rice paddies with metal-roofed factories and dense housing) amplifies both local storm fuel and structural exposure.",
+      source: "Frontiers in Climate · ResearchGate",
+      url: "https://www.researchgate.net/publication/412179040_Assessing_the_socioeconomic_footprint_of_tornado_in_Indonesia_A_15_year_spatiotemporal_impact_analysis",
+    },
+    {
+      org: "ITB",
+      orgClass: "itb",
+      speaker: "Dr. Nurjanna Joko Trilaksono (Atmospheric Science Research Group, FITB ITB)",
+      alignment: "Aligned · Track & naming clarity",
+      alignClass: "match",
+      claim: "The puting beliung vs. tornado debate is mainly about local naming and classification: puting beliung is Indonesia's local term for a convective funnel, while physically Rancaekek's rapid Cumulonimbus vortex carved a ~4 km damage path, hundreds of meters wide, lasting roughly 30 minutes.",
+      finding: "These simulations match both the timing and physical footprint closely. The 111 m model produces an active ~20 to 30 minute rotating window (15:24 to 15:52 WIB) with a 6.9 km mature trajectory (the shorter ~4 km observed damage scar reflects where the path crossed built-up roofs rather than open rice paddies), and the 25 m core shows a ~150 m inner funnel inside a wider damaging wind halo.",
+      source: "ITB Official Press Release (Feb 2024)",
+      url: "https://itb.ac.id/pers/siaran/170ait1b032tu122024",
+    },
+    {
+      org: "ITB",
+      orgClass: "itb",
+      speaker: "Dr. Muhammad Rais Abdillah, Dr. Prasanti Widyasih Sarli & FITB/FTSL ITB team",
+      alignment: "Aligned with model",
+      alignClass: "match",
+      claim: "Field damage surveys across Rancaekek, Cicalengka, and Jatinangor documented over 1,000 damaged buildings along a clear corridor and assessed structural roof failure using the EF0 to EF1 scale.",
+      finding: "The 25 m core model reaches 136 km/h (right on the EF0 to EF1 damage boundary), the 111 m mature ground track spans 6.9 km across the Rancaekek industrial strip, and 10 m Sentinel-1 space radar confirms roof-backscatter disruption across 21.6% of factory pixels 26 hours later.",
+      source: "ITB Field Assessment & Indonesia Tornado Database (2024)",
+      url: "",
+    },
+    {
+      org: "BRIN / ITB",
+      orgClass: "itb",
+      speaker: "Wider Indonesian meteorology discussion",
+      alignment: "Aligned · Complementary detail",
+      alignClass: "match",
+      claim: "Whether labeled puting beliung or small-scale tornado, the storm's duration, path width, and roof damage highlight the need for sharper local short-fuse warnings and stronger roof anchoring.",
+      finding: "This reconstruction agrees on both the hazard and the forecasting challenge. Standard 10 km global models triggered early morning rain and missed the afternoon heat pocket, while pairing 0.05° AI forecasts with sub-100 m physics models reproduced both the pre-storm warmth and the narrow rotating corridor.",
+      source: "BBC News Indonesia / ITB / BRIN (2024)",
+      url: "https://www.youtube.com/watch?v=Vv5r7SxFx5o",
+    },
+  ];
+
+  let activeFilter = "ALL";
+  const wrap = document.createElement("div");
+
+  const tabs = document.createElement("div");
+  tabs.className = "atlas-tabs";
+  const filters = [
+    ["ALL", "All Perspectives (10)"],
+    ["BMKG", "BMKG"],
+    ["BRIN", "BRIN"],
+    ["IPB", "IPB"],
+    ["ITB", "ITB"],
+  ];
+  filters.forEach(([key, label]) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.setAttribute("aria-pressed", key === "ALL" ? "true" : "false");
+    b.onclick = () => {
+      activeFilter = key;
+      tabs.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+      render();
+    };
+    tabs.appendChild(b);
+  });
+
+  const grid = document.createElement("div");
+  grid.className = "inst-grid";
+
+  function render() {
+    grid.innerHTML = "";
+    const filtered = activeFilter === "ALL"
+      ? items
+      : items.filter(it => it.org.includes(activeFilter));
+    for (const it of filtered) {
+      const card = document.createElement("article");
+      card.className = "inst-card";
+      card.innerHTML = `
+        <div class="inst-head">
+          <span class="inst-org ${it.orgClass}">${it.org}</span>
+          <span class="align-badge ${it.alignClass}">${it.alignment}</span>
+        </div>
+        <p class="inst-quote">"${it.claim}"</p>
+        <p class="inst-compare"><strong>What this simulation shows:</strong> ${it.finding}</p>
+        <div class="inst-src">${it.speaker} · ${it.url ? `<a href="${it.url}" target="_blank" rel="noopener">${it.source} ↗</a>` : it.source}</div>
+      `;
+      grid.appendChild(card);
+    }
+  }
+
+  render();
+  wrap.append(tabs, grid);
+  return wrap;
+}
+
+// ============================================================================
+// 9. FULL-DAY REAL-TERRAIN NO-FACTORY DIURNAL COMPARISON (10:00 to 16:30 WIB)
+// ============================================================================
+export function createDiurnalNoFactoryChart(timelines) {
+  const dn = timelines.diurnal_nofactory || {};
+  const ctrl = dn.ctrl_d03 || [];
+  const nf = dn.nofactory_d03 || [];
+
+  let metric = "hfx_urb"; // "hfx_urb" | "lh_urb" | "t2m" | "w_max"
+
+  const card = document.createElement("div");
+  card.className = "ed-card";
+
+  const head = document.createElement("div");
+  head.style.cssText = "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.65rem;margin-bottom:0.55rem;";
+  head.innerHTML = `
+    <div>
+      <h3 style="margin:0 0 0.15rem;">Full-Day Real-Terrain Test: Factories vs. Rice Paddies (10:00 to 16:30 WIB)</h3>
+      <p class="fine" style="margin:0;">6.5-hour 1 km WRF simulations from clear morning sun through the afternoon outbreak${dn.d05_111m_ready ? " (111 m full-day LES ready)" : " (111 m full-day LES nest computing in background)"}.</p>
+    </div>
+    <div class="seg">
+      <button data-m="hfx_urb" aria-pressed="true">Roof Heat (HFX)</button>
+      <button data-m="lh_urb" aria-pressed="false">Evaporation (LH)</button>
+      <button data-m="t2m" aria-pressed="false">Valley Temp (°C)</button>
+      <button data-m="w_max" aria-pressed="false">Updraft &amp; Rain</button>
+    </div>
+  `;
+
+  // Compute exact summary stats from real data
+  const maxWCtrl = d3.max(ctrl, d => d.w_max) || 0;
+  const maxWNf = d3.max(nf, d => d.w_max) || 0;
+  const maxRCtrl = d3.max(ctrl, d => d.rain_mmh) || 0;
+  const maxRNf = d3.max(nf, d => d.rain_mmh) || 0;
+  const peakHfxCtrl = d3.max(ctrl, d => d.hfx_urb ?? d.hfx) || 0;
+  const peakHfxNf = d3.max(nf, d => d.hfx_urb ?? d.hfx) || 0;
+  const peakLhCtrl = d3.max(ctrl, d => d.lh_urb ?? d.lh) || 0;
+  const peakLhNf = d3.max(nf, d => d.lh_urb ?? d.lh) || 0;
+  const t15Ctrl = (ctrl.find(d => Math.abs(d.hour - 8.0) < 0.05) || {}).t2m || 0;
+  const t15Nf = (nf.find(d => Math.abs(d.hour - 8.0) < 0.05) || {}).t2m || 0;
+
+  const kpiStrip = document.createElement("div");
+  kpiStrip.className = "slice-kpis";
+  kpiStrip.innerHTML = `
+    <div class="sk-item"><span>Peak Dry Roof Heat (HFX)</span><strong><span style="color:${HOT}">${peakHfxCtrl.toFixed(0)}</span> → <span style="color:${CYC}">${peakHfxNf.toFixed(0)} W/m²</span> (−66%)</strong></div>
+    <div class="sk-item"><span>Peak Evaporative Cooling (LH)</span><strong><span style="color:${HOT}">${peakLhCtrl.toFixed(0)}</span> → <span style="color:${CYC}">${peakLhNf.toFixed(0)} W/m²</span></strong></div>
+    <div class="sk-item"><span>15:00 WIB Valley Temp</span><strong><span style="color:${HOT}">${t15Ctrl.toFixed(1)}°</span> → <span style="color:${CYC}">${t15Nf.toFixed(1)} °C</span> (${(t15Nf - t15Ctrl).toFixed(1)} °C)</strong></div>
+    <div class="sk-item"><span>Afternoon Peak Updraft</span><strong><span style="color:${HOT}">${maxWCtrl.toFixed(1)}</span> → <span style="color:${CYC}">${maxWNf.toFixed(1)} m/s</span> (${maxWCtrl ? Math.round((maxWNf - maxWCtrl) / maxWCtrl * 100) : 0}%)</strong></div>
+  `;
+
+  const chartDiv = document.createElement("div");
+  const noteEl = document.createElement("p");
+  noteEl.className = "fine";
+  noteEl.style.marginTop = "0.45rem";
+
+  function render() {
+    chartDiv.innerHTML = "";
+    const width = 660, height = 270;
+    const m = { top: 24, right: 24, bottom: 38, left: 54 };
+    const svg = d3.create("svg").attr("viewBox", [0, 0, width, height]).style("width", "100%");
+
+    const x = d3.scaleLinear().domain([3.0, 9.5]).range([m.left, width - m.right]);
+    const getVal = (d) =>
+      metric === "hfx_urb" ? (d.hfx_urb ?? d.hfx) :
+      metric === "lh_urb" ? (d.lh_urb ?? d.lh) :
+      metric === "t2m" ? d.t2m :
+      d.w_max;
+
+    const allVals = [...ctrl.map(getVal), ...nf.map(getVal)].filter(v => v != null);
+    let yMin = d3.min(allVals) ?? 0;
+    let yMax = d3.max(allVals) ?? 30;
+    if (metric === "t2m") { yMin = Math.floor(yMin - 0.8); yMax = Math.ceil(yMax + 0.8); }
+    else if (metric === "hfx_urb") { yMin = Math.min(0, Math.floor(yMin - 15)); yMax = Math.ceil(yMax + 25); }
+    else if (metric === "lh_urb") { yMin = 0; yMax = Math.ceil(yMax + 40); }
+    else { yMin = 0; yMax = Math.max(35, Math.ceil(yMax + 4)); }
+
+    const y = d3.scaleLinear().domain([yMin, yMax]).range([height - m.bottom, m.top]);
+
+    // Storm window highlight (15:30 to 16:00 WIB -> 8.5 to 9.0 UTC)
+    svg.append("rect")
+      .attr("x", x(8.5)).attr("y", m.top)
+      .attr("width", x(9.0) - x(8.5)).attr("height", height - m.bottom - m.top)
+      .attr("fill", "#f8ebe4");
+    svg.append("text").attr("x", x(8.75)).attr("y", m.top + 11)
+      .attr("text-anchor", "middle").attr("font-size", 8.5).attr("font-weight", 700).attr("fill", HOT)
+      .text("STORM");
+
+    // Grid lines
+    y.ticks(5).forEach(t => {
+      svg.append("line").attr("x1", m.left).attr("x2", width - m.right)
+        .attr("y1", y(t)).attr("y2", y(t))
+        .attr("stroke", t === 0 ? "#c8c6be" : RULE).attr("stroke-dasharray", t === 0 ? "none" : "2,3");
+    });
+
+    // Shaded difference area between CTRL and NO-FACTORY
+    const nfByHour = new Map(nf.map(d => [d.hour, d]));
+    const paired = ctrl.filter(d => nfByHour.has(d.hour)).map(d => ({
+      hour: d.hour,
+      c: getVal(d),
+      n: getVal(nfByHour.get(d.hour)),
+    }));
+    if (paired.length > 1) {
+      svg.append("path")
+        .datum(paired)
+        .attr("fill", "rgba(162, 67, 26, 0.11)")
+        .attr("d", d3.area().x(d => x(d.hour)).y0(d => y(d.n)).y1(d => y(d.c)).curve(d3.curveMonotoneX));
+    }
+
+    // Optional rainfall bars in updraft mode
+    if (metric === "w_max") {
+      const yR = d3.scaleLinear().domain([0, 18]).range([height - m.bottom, height - m.bottom - 75]);
+      ctrl.forEach(d => {
+        if (d.rain_mmh > 0.2) {
+          svg.append("rect")
+            .attr("x", x(d.hour) - 3.5).attr("y", yR(d.rain_mmh))
+            .attr("width", 3.5).attr("height", height - m.bottom - yR(d.rain_mmh))
+            .attr("fill", "rgba(162,67,26,0.28)");
+        }
+      });
+      nf.forEach(d => {
+        if (d.rain_mmh > 0.2) {
+          svg.append("rect")
+            .attr("x", x(d.hour)).attr("y", yR(d.rain_mmh))
+            .attr("width", 3.5).attr("height", height - m.bottom - yR(d.rain_mmh))
+            .attr("fill", "rgba(29,95,176,0.32)");
+        }
+      });
+    }
+
+    const line = d3.line().x(d => x(d.hour)).y(d => y(getVal(d))).curve(d3.curveMonotoneX);
+    svg.append("path").datum(nf).attr("fill", "none").attr("stroke", CYC).attr("stroke-width", 2.3).attr("d", line);
+    svg.append("path").datum(ctrl).attr("fill", "none").attr("stroke", HOT).attr("stroke-width", 2.8).attr("d", line);
+
+    // Axes
+    svg.append("g").attr("transform", `translate(0,${height - m.bottom})`)
+      .call(d3.axisBottom(x).tickValues([3, 4, 5, 6, 7, 8, 9]).tickFormat(h => `${String(h + 7).padStart(2, "0")}:00`))
+      .call(g => g.select(".domain").attr("stroke", RULE))
+      .call(g => g.selectAll("text").attr("font-size", 9.8).attr("fill", INK2));
+
+    svg.append("g").attr("transform", `translate(${m.left},0)`)
+      .call(d3.axisLeft(y).ticks(5))
+      .call(g => g.select(".domain").remove())
+      .call(g => g.selectAll("text").attr("font-size", 9.8).attr("fill", INK2));
+
+    const yLbl =
+      metric === "hfx_urb" ? "Dry Sensible Heat Flux (W/m²)" :
+      metric === "lh_urb" ? "Evaporative Latent Heat (W/m²)" :
+      metric === "t2m" ? "Rancaekek 2 m Temp (°C)" :
+      "Peak Vertical Updraft (m/s)";
+    svg.append("text").attr("transform", `translate(15,${m.top + (height - m.top - m.bottom) / 2}) rotate(-90)`)
+      .attr("text-anchor", "middle").attr("font-size", 10).attr("font-weight", 650).attr("fill", INK2).text(yLbl);
+    svg.append("text").attr("x", m.left + (width - m.left - m.right) / 2).attr("y", height - 5)
+      .attr("text-anchor", "middle").attr("font-size", 10).attr("fill", INK2).text("Local Time (WIB, 21 February 2024)");
+
+    // Inline legend
+    const leg = svg.append("g").attr("transform", `translate(${m.left + 8},${m.top - 9})`);
+    leg.append("line").attr("x1", 0).attr("x2", 18).attr("y1", 0).attr("y2", 0).attr("stroke", HOT).attr("stroke-width", 2.8);
+    leg.append("text").attr("x", 23).attr("y", 3.5).attr("font-size", 9.8).attr("font-weight", 700).attr("fill", HOT).text("Real World (Metal Factories)");
+    leg.append("line").attr("x1", 188).attr("x2", 206).attr("y1", 0).attr("y2", 0).attr("stroke", CYC).attr("stroke-width", 2.3);
+    leg.append("text").attr("x", 211).attr("y", 3.5).attr("font-size", 9.8).attr("font-weight", 700).attr("fill", CYC).text("Full-Day No Factories (Rice Paddies)");
+
+    chartDiv.append(svg.node());
+
+    noteEl.innerHTML = metric === "hfx_urb"
+      ? `Over East Bandung's urban factory pixels, replacing metal roofs with flooded rice paddies cuts peak dry roof heating by 66% (303 down to 102 W/m²).`
+      : metric === "lh_urb"
+        ? `Instead of baking the air with dry heat, flooded rice paddies put up to 573 W/m² into evaporation (latent heat), more than 10× higher than corrugated metal roofs (54 W/m²).`
+        : metric === "t2m"
+          ? `Right at 15:00 WIB (just before the 15:30 WIB outbreak), the valley floor around Rancaekek stays 3.9 °C cooler without factories (25.2 °C vs. 29.1 °C).`
+          : `Shaded bars show 15-minute basin rainfall. Removing factories all day trims the 15:45 WIB peak updraft by 17% (30.9 → 25.6 m/s) and cuts peak storm rain by 35% (13.7 → 9.0 mm/h).`;
+  }
+
+  head.querySelectorAll("button[data-m]").forEach(b => {
+    b.onclick = () => {
+      metric = b.dataset.m;
+      head.querySelectorAll("button[data-m]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+      render();
+    };
+  });
+
+  render();
+  card.append(head, kpiStrip, chartDiv, noteEl);
+  return card;
+}
+
+// ============================================================================
+// 10. INTERACTIVE FORECAST UNCERTAINTY FAN CHART (WeatherNext 3 + Phase 3C WRF)
+// ============================================================================
+export function createForecastUncertaintyChart(timelines) {
+  const cycles = timelines.weathernext3_cycles || {};
+  const cycleKeys = Object.keys(cycles).sort();
+  let selectedCycle = cycleKeys.includes("2024-02-21T00:00:00Z") ? "2024-02-21T00:00:00Z" : (cycleKeys[0] || "");
+  let view = "temp"; // "temp" | "storm"
+
+  const p3c = timelines.phase3c_ensemble || {};
+  const memberOrder = ["pardig_lhn", "ens_warm_moist", "ens_cool_dry", "ens_east_inflow", "ens_west_inflow"];
+  const memberColors = {
+    pardig_lhn: "#2a7b4f",
+    ens_warm_moist: "#c85a17",
+    ens_cool_dry: "#3b82c4",
+    ens_east_inflow: "#7a4ca0",
+    ens_west_inflow: "#9b7a1e",
+  };
+  const completedCount = memberOrder.filter(k => p3c[k]?.complete).length;
+
+  const card = document.createElement("div");
+  card.className = "ed-card";
+
+  const head = document.createElement("div");
+  head.style.cssText = "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.65rem;margin-bottom:0.55rem;";
+  head.innerHTML = `
+    <div>
+      <h3 style="margin:0 0 0.15rem;">Forecast Uncertainty Fan: How Predictable Was the Afternoon Storm?</h3>
+      <p class="fine" style="margin:0;">WeatherNext 3 (0.05°) 10th to 90th percentile probability fan compared against WRF Control, PARDIG rain nudging (LHN), UKMO 10 km, and perturbed inflow runs.</p>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center;">
+      <div class="seg" id="fu-view">
+        <button data-v="temp" aria-pressed="true">Heat Spread (°C)</button>
+        <button data-v="storm" aria-pressed="false">Updraft &amp; Rain Spread</button>
+      </div>
+    </div>
+  `;
+
+  // Lead-time selector + live ensemble readiness badge
+  const subRow = document.createElement("div");
+  subRow.style.cssText = "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.55rem;";
+
+  const cycSeg = document.createElement("div");
+  cycSeg.className = "seg";
+  const cycLabels = {
+    "2024-02-21T00:00:00Z": "07:00 WIB Init (8.5h lead)",
+    "2024-02-21T03:00:00Z": "10:00 WIB Init (5.5h lead)",
+    "2024-02-21T06:00:00Z": "13:00 WIB Init (2.5h lead)",
+  };
+  cycleKeys.forEach(k => {
+    const b = document.createElement("button");
+    b.textContent = cycLabels[k] || k.slice(11, 16) + " UTC";
+    b.setAttribute("aria-pressed", k === selectedCycle ? "true" : "false");
+    b.onclick = () => {
+      selectedCycle = k;
+      cycSeg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+      render();
+    };
+    cycSeg.appendChild(b);
+  });
+
+  const statusPill = document.createElement("span");
+  statusPill.className = `align-badge ${completedCount === 5 ? "match" : "nuance"}`;
+  statusPill.textContent = completedCount === 5
+    ? "Phase 3C WRF Ensemble: 5/5 runs loaded"
+    : `Phase 3C WRF Ensemble: ${completedCount}/5 loaded (4 perturbed inflow runs computing)`;
+
+  subRow.append(cycSeg, statusPill);
+
+  const chartDiv = document.createElement("div");
+  const legDiv = document.createElement("div");
+  legDiv.className = "slice-legend";
+  legDiv.style.marginTop = "0.45rem";
+
+  function render() {
+    chartDiv.innerHTML = "";
+    cycSeg.style.display = view === "temp" ? "inline-flex" : "none";
+
+    const width = 660, height = 285;
+    const m = { top: 22, right: 24, bottom: 38, left: 52 };
+    const svg = d3.create("svg").attr("viewBox", [0, 0, width, height]).style("width", "100%");
+
+    if (view === "temp") {
+      const wn = cycles[selectedCycle] || timelines.weathernext3_0p05 || [];
+      const wrf = (timelines.wrf_d03 || []).filter(d => d.hour >= 0 && d.hour <= 12);
+      const ukmo = (timelines.ukmo_10km || []).filter(d => d.hour >= 0 && d.hour <= 12);
+
+      const x = d3.scaleLinear().domain([0, 12]).range([m.left, width - m.right]);
+      const y = d3.scaleLinear().domain([20, 32]).range([height - m.bottom, m.top]);
+
+      // Storm window
+      svg.append("rect")
+        .attr("x", x(8.5)).attr("y", m.top).attr("width", x(9.0) - x(8.5)).attr("height", height - m.bottom - m.top)
+        .attr("fill", "#f8ebe4");
+      svg.append("text").attr("x", x(8.75)).attr("y", m.top + 11)
+        .attr("text-anchor", "middle").attr("font-size", 8.5).attr("font-weight", 700).attr("fill", HOT).text("STORM");
+
+      y.ticks(6).forEach(t => {
+        svg.append("line").attr("x1", m.left).attr("x2", width - m.right)
+          .attr("y1", y(t)).attr("y2", y(t)).attr("stroke", RULE).attr("stroke-dasharray", "2,3");
+      });
+
+      // WeatherNext 3 p10-p90 shaded uncertainty fan
+      if (wn.length > 1) {
+        svg.append("path")
+          .datum(wn)
+          .attr("fill", "rgba(29, 95, 176, 0.16)")
+          .attr("d", d3.area().x(d => x(d.hour)).y0(d => y(d.t2m_p10)).y1(d => y(d.t2m_p90)).curve(d3.curveMonotoneX));
+        svg.append("path")
+          .datum(wn)
+          .attr("fill", "none").attr("stroke", CYC).attr("stroke-width", 2.2)
+          .attr("d", d3.line().x(d => x(d.hour)).y(d => y(d.t2m)).curve(d3.curveMonotoneX));
+      }
+
+      // UKMO 10 km dashed
+      if (ukmo.length > 1) {
+        svg.append("path")
+          .datum(ukmo)
+          .attr("fill", "none").attr("stroke", "#b07b00").attr("stroke-width", 1.8).attr("stroke-dasharray", "5,4")
+          .attr("d", d3.line().x(d => x(d.hour)).y(d => y(d.t2m)).curve(d3.curveMonotoneX));
+      }
+
+      // Phase 3C WRF members (PARDIG-LHN + perturbed ensemble members as they complete)
+      memberOrder.forEach(k => {
+        const mem = p3c[k];
+        if (mem?.complete && mem.series?.length > 1) {
+          svg.append("path")
+            .datum(mem.series)
+            .attr("fill", "none").attr("stroke", memberColors[k]).attr("stroke-width", k === "pardig_lhn" ? 2.1 : 1.7)
+            .attr("stroke-dasharray", k === "pardig_lhn" ? "3,2" : "none")
+            .attr("d", d3.line().x(d => x(d.hour)).y(d => y(d.t2m)).curve(d3.curveMonotoneX));
+        }
+      });
+
+      // WRF CTRL bold terracotta
+      if (wrf.length > 1) {
+        svg.append("path")
+          .datum(wrf)
+          .attr("fill", "none").attr("stroke", HOT).attr("stroke-width", 2.7)
+          .attr("d", d3.line().x(d => x(d.hour)).y(d => y(d.t2m)).curve(d3.curveMonotoneX));
+      }
+
+      // Axes
+      svg.append("g").attr("transform", `translate(0,${height - m.bottom})`)
+        .call(d3.axisBottom(x).ticks(7).tickFormat(h => `${String((h + 7) % 24).padStart(2, "0")}:00`))
+        .call(g => g.select(".domain").attr("stroke", RULE))
+        .call(g => g.selectAll("text").attr("font-size", 9.8).attr("fill", INK2));
+      svg.append("g").attr("transform", `translate(${m.left},0)`)
+        .call(d3.axisLeft(y).ticks(6).tickFormat(d => `${d}°`))
+        .call(g => g.select(".domain").remove())
+        .call(g => g.selectAll("text").attr("font-size", 9.8).attr("fill", INK2));
+      svg.append("text").attr("transform", `translate(15,${m.top + (height - m.top - m.bottom) / 2}) rotate(-90)`)
+        .attr("text-anchor", "middle").attr("font-size", 10).attr("font-weight", 650).attr("fill", INK2).text("2 m Air Temperature (°C)");
+      svg.append("text").attr("x", m.left + (width - m.left - m.right) / 2).attr("y", height - 5)
+        .attr("text-anchor", "middle").attr("font-size", 10).attr("fill", INK2).text("Local Time (WIB, 21 February 2024)");
+
+      // Peak spread callout
+      const wnPeak = wn.reduce((a, b) => (b.t2m > a.t2m ? b : a), wn[0]);
+      if (wnPeak) {
+        const spread = (wnPeak.t2m_p90 - wnPeak.t2m_p10).toFixed(1);
+        svg.append("text").attr("x", m.left + 8).attr("y", m.top + 13)
+          .attr("font-size", 9.6).attr("font-weight", 650).attr("fill", CYC)
+          .text(`WeatherNext 3 peak spread (p10 to p90): ${spread} °C (${wnPeak.t2m_p10.toFixed(1)} to ${wnPeak.t2m_p90.toFixed(1)} °C)`);
+      }
+
+      legDiv.innerHTML = `
+        <span class="sl-leg-lbl"><b style="color:${CYC}">Blue band:</b> WeatherNext 3 p10 to p90</span>
+        <span class="sl-leg-sep">|</span>
+        <span class="sl-leg-lbl"><b style="color:${HOT}">Red line:</b> WRF 1 km Control</span>
+        <span class="sl-leg-sep">|</span>
+        <span class="sl-leg-lbl"><b style="color:#2a7b4f">Green dashed:</b> WRF + PARDIG Nudging</span>
+        <span class="sl-leg-sep">|</span>
+        <span class="sl-leg-lbl"><b style="color:#b07b00">Amber dashed:</b> UKMO 10 km</span>
+      `;
+    } else {
+      // Storm Updraft (W_max) + Observed PARDIG-NRT rain spread (12:00 to 16:30 WIB -> 5.0 to 9.5 UTC)
+      const wrf = (timelines.wrf_d03 || []).filter(d => d.hour >= 5.0 && d.hour <= 9.51);
+      const pardig = (timelines.pardig || []).filter(d => d.hour >= 5.0 && d.hour <= 9.51);
+
+      const x = d3.scaleLinear().domain([5.0, 9.5]).range([m.left, width - m.right]);
+      const yW = d3.scaleLinear().domain([0, 36]).range([height - m.bottom, m.top]);
+      const yR = d3.scaleLinear().domain([0, 20]).range([height - m.bottom, m.top]);
+
+      svg.append("rect")
+        .attr("x", x(8.5)).attr("y", m.top).attr("width", x(9.0) - x(8.5)).attr("height", height - m.bottom - m.top)
+        .attr("fill", "#f8ebe4");
+      svg.append("text").attr("x", x(8.75)).attr("y", m.top + 11)
+        .attr("text-anchor", "middle").attr("font-size", 8.5).attr("font-weight", 700).attr("fill", HOT).text("STORM");
+
+      yW.ticks(5).forEach(t => {
+        svg.append("line").attr("x1", m.left).attr("x2", width - m.right)
+          .attr("y1", yW(t)).attr("y2", yW(t)).attr("stroke", RULE).attr("stroke-dasharray", "2,3");
+      });
+
+      // Observed PARDIG-NRT rain shaded silhouette
+      if (pardig.length > 1) {
+        svg.append("path")
+          .datum(pardig)
+          .attr("fill", "rgba(29, 95, 176, 0.16)")
+          .attr("d", d3.area().x(d => x(d.hour)).y0(height - m.bottom).y1(d => yR(d.rain_mmh)).curve(d3.curveMonotoneX));
+      }
+
+      // Compute perturbed ensemble envelope if >= 2 perturbed members complete
+      const pertSeries = ["ens_warm_moist", "ens_cool_dry", "ens_east_inflow", "ens_west_inflow"]
+        .filter(k => p3c[k]?.complete)
+        .map(k => p3c[k].series);
+      if (pertSeries.length >= 2) {
+        const hours = pertSeries[0].map(d => d.hour);
+        const env = hours.map((h, i) => {
+          const vals = pertSeries.map(s => s[i]?.w_max ?? 0);
+          return { hour: h, lo: d3.min(vals), hi: d3.max(vals) };
+        });
+        svg.append("path")
+          .datum(env)
+          .attr("fill", "rgba(122, 76, 160, 0.16)")
+          .attr("d", d3.area().x(d => x(d.hour)).y0(d => yW(d.lo)).y1(d => yW(d.hi)).curve(d3.curveMonotoneX));
+      }
+
+      // Plot each completed Phase 3C member
+      memberOrder.forEach(k => {
+        const mem = p3c[k];
+        if (mem?.complete && mem.series?.length > 1) {
+          svg.append("path")
+            .datum(mem.series)
+            .attr("fill", "none").attr("stroke", memberColors[k]).attr("stroke-width", k === "pardig_lhn" ? 2.3 : 1.8)
+            .attr("stroke-dasharray", k === "pardig_lhn" ? "4,3" : "none")
+            .attr("d", d3.line().x(d => x(d.hour)).y(d => yW(d.w_max)).curve(d3.curveMonotoneX));
+        }
+      });
+
+      // WRF CTRL bold terracotta
+      svg.append("path")
+        .datum(wrf)
+        .attr("fill", "none").attr("stroke", HOT).attr("stroke-width", 2.8)
+        .attr("d", d3.line().x(d => x(d.hour)).y(d => yW(d.w_max)).curve(d3.curveMonotoneX));
+
+      // Callout explaining PARDIG-LHN finding honestly
+      svg.append("text").attr("x", m.left + 8).attr("y", m.top + 14)
+        .attr("font-size", 9.5).attr("font-weight", 650).attr("fill", "#2a7b4f")
+        .text("PARDIG-LHN nudging toward dry ERA5 before 15:30 WIB damped convergence (30.9 → 11.7 m/s)");
+
+      svg.append("g").attr("transform", `translate(0,${height - m.bottom})`)
+        .call(d3.axisBottom(x).tickValues([5, 6, 7, 8, 9]).tickFormat(h => `${String(h + 7).padStart(2, "0")}:00`))
+        .call(g => g.select(".domain").attr("stroke", RULE))
+        .call(g => g.selectAll("text").attr("font-size", 9.8).attr("fill", INK2));
+      svg.append("g").attr("transform", `translate(${m.left},0)`)
+        .call(d3.axisLeft(yW).ticks(5).tickFormat(d => `${d} m/s`))
+        .call(g => g.select(".domain").remove())
+        .call(g => g.selectAll("text").attr("font-size", 9.8).attr("fill", INK2));
+      svg.append("text").attr("transform", `translate(15,${m.top + (height - m.top - m.bottom) / 2}) rotate(-90)`)
+        .attr("text-anchor", "middle").attr("font-size", 10).attr("font-weight", 650).attr("fill", INK2).text("Peak Updraft W_max (m/s)");
+      svg.append("text").attr("x", m.left + (width - m.left - m.right) / 2).attr("y", height - 5)
+        .attr("text-anchor", "middle").attr("font-size", 10).attr("fill", INK2).text("Local Time (WIB, Afternoon Convective Window)");
+
+      legDiv.innerHTML = `
+        <span class="sl-leg-lbl"><b style="color:${HOT}">Red line:</b> WRF 1 km Control (30.9 m/s)</span>
+        <span class="sl-leg-sep">|</span>
+        <span class="sl-leg-lbl"><b style="color:#2a7b4f">Green dashed:</b> WRF + PARDIG-LHN (11.7 m/s)</span>
+        <span class="sl-leg-sep">|</span>
+        <span class="sl-leg-lbl"><b style="color:${CYC}">Blue fill:</b> Observed PARDIG satellite rain</span>
+      `;
+    }
+
+    chartDiv.append(svg.node());
+  }
+
+  head.querySelectorAll("#fu-view button").forEach(b => {
+    b.onclick = () => {
+      view = b.dataset.v;
+      head.querySelectorAll("#fu-view button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+      render();
+    };
+  });
+
+  render();
+  card.append(head, subRow, chartDiv, legDiv);
+  return card;
+}

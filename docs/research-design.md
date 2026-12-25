@@ -1,9 +1,9 @@
-# Reconstructing the 21 February 2024 Rancaekek Tornado: An AI-Informed, Physics-Resolved Digital Twin Framework
+# Reconstructing the 21 February 2024 Rancaekek Puting Beliung: From Global AI Forecasts to Physics-Resolved Large Eddy Simulation
 
-> **Event:** Rancaekek–Jatinangor–Cicalengka Severe Vortex (*Puting Beliung* / EF1–EF2 Tornado)  
-> **Date & Time:** 21 February 2024, ~15:30–16:00 WIB (`08:30–09:00 UTC`)  
+> **Event:** Rancaekek, Jatinangor, and Cicalengka Severe *Puting Beliung* (localized rotating whirlwind reaching EF0 to EF1 wind-damage intensity)  
+> **Date & Time:** 21 February 2024, ~15:30 to 16:00 WIB (`08:30 to 09:00 UTC`)  
 > **Location:** Eastern Bandung Basin (*Cekungan Bandung*), West Java, Indonesia (`~6.95°S, 107.76°E`)  
-> **Core Premise:** Global AI weather models (0.1°–0.25°) cannot resolve a 50–100 m tornado vortex, but they excel at diagnosing the multi-scale ingredients, uncertainty tails, and upstream sensitivities that made the event possible. Coupling them with high-resolution satellite/EO foundation models and a sub-kilometer **WRF-LES / CM1** physics microscope turns a standard hindcast into a causal reconstruction.
+> **Core Premise:** Global AI weather models (`0.05° to 0.25°`) cannot resolve a 50 to 150 m whirlwind funnel, but they excel at diagnosing the multi-scale ingredients, uncertainty tails, and upstream sensitivities that made the event possible. Coupling them with high-resolution satellite/EO observations and a sub-kilometer **WRF-LES / CM1** physics microscope turns a standard hindcast into a causal reconstruction.
 
 ---
 
@@ -15,7 +15,7 @@ Mid-latitude Great Plains tornadoes rely on strong deep-layer vertical wind shea
 * Yet on **21 February 2024**, a violent vortex carved a ~4 km damage track across Rancaekek, Jatinangor, and Cicalengka, inflicting structural damage consistent with **EF1–EF2** intensity on heavy industrial warehouses and residences.
 * **The Local Engine:** The **Bandung Basin** (~650–700 m elevation, enclosed by 2,000+ m volcanic peaks including Mt. Manglayang and Mt. Geulis) acts as a diurnal solar pressure cooker and topographic wind funnel. Low-level horizontal shear, outflow/upslope convergence through the eastern Rancaekek–Cicalengka saddle, and stark thermal contrasts between corrugated-metal textile factories and adjacent flooded rice paddies (*sawah*) can generate near-surface horizontal vorticity that an explosive tropical updraft rapidly tilts and stretches into a tornado.
 
-A vanilla deterministic **ERA5 → WRF** run often misses convective initiation by 15 km or 45 minutes and cannot separate synoptic inevitability from microscale boundary-layer luck. The architecture below flips that paradigm.
+A vanilla deterministic **ERA5 → WRF** run often misses convective initiation by 15 km or 45 minutes and cannot separate synoptic inevitability from microscale boundary-layer luck. The five-stage approach below addresses that gap.
 
 ---
 
@@ -37,7 +37,7 @@ Instead of treating AI weather models as a single coarse replacement for ERA5, e
                                   Causal Reconstruction of 21 Feb 2024
 ```
 
-### Stage 1 — Probabilistic Storyline Mining (Google WeatherNext 3 / GenCast)
+### Stage 1: Probabilistic Storyline Mining (Google WeatherNext 3 / GenCast)
 * **Problem:** Convective timing in the tropics is hypersensitive to small synoptic/mesoscale perturbations, and running a 200-member global physics ensemble is prohibitive.
 * **Approach:** Use Google's probabilistic ensembles (**WeatherNext 3** / **GenCast**) initialized 6–48 hours before `08:30 UTC` on 21 Feb 2024.
 * **Do not force WRF with the ensemble mean** (which smears out convergence boundaries). Instead, project every ensemble member into a **tropical-vortex ingredient space** over the eastern Bandung Basin (`06:00–09:00 UTC`):
@@ -47,7 +47,7 @@ Instead of treating AI weather models as a single coarse replacement for ERA5, e
   * Low-level wind vector entering the Rancaekek–Cicalengka topographic gap.
 * **Selection:** Extract the **top 3–5 "primed" tail members** and the **3–5 closest "null" members** (nearly identical synoptic state, slightly misaligned convergence) to bracket the physical bifurcation point in WRF.
 
-### Stage 2 — Zero-Cost Differentiable Adjoints (Microsoft Aurora & ECMWF AIFS / Anemoi)
+### Stage 2: Zero-Cost Differentiable Adjoints (Microsoft Aurora & ECMWF AIFS / Anemoi)
 * **Problem:** Traditional `WRFPLUS` tangent-linear/adjoint modeling is brittle and complex to maintain.
 * **Approach:** Global AI models are differentiable PyTorch computational graphs. Define a scalar target $J$ at `08:00 UTC` on 21 Feb 2024 over Bandung–Sumedang (e.g., integrated 850 hPa convergence + 925–700 hPa shear) and backpropagate $\nabla_{X_0} J$ 18–24 hours backward through **Microsoft Aurora** (0.1° HRES configuration) or **ECMWF AIFS / Anemoi**.
 * **Payoff:** Instant nonlinear adjoint sensitivity maps showing which upstream forcing (Java Sea breeze pulse, Indian Ocean cross-equatorial surge, or Sunda Strait trough) had the highest leverage on the Rancaekek setup.
@@ -55,14 +55,14 @@ Instead of treating AI weather models as a single coarse replacement for ERA5, e
   * **ECMWF Anemoi** stretched-grid graphs refine resolution over West Java while remaining globally coupled to Maritime Continent waves (avoiding lateral boundary reflections).
   * **Microsoft Aurora** atmospheric-composition heads allow testing whether Bandung's urban aerosol plume modulated cloud microphysics and cold-pool intensity.
 
-### Stage 3 — Boundary-Layer & Surface-Heterogeneity Anchoring (IBM-NASA Prithvi-WxC & Prithvi-EO)
+### Stage 3: Boundary-Layer & Surface-Heterogeneity Anchoring (IBM-NASA Prithvi-WxC & Prithvi-EO)
 Tropical WRF runs in the Bandung Basin commonly fail due to (a) data-sparse tropical boundary-layer biases and (b) outdated 1 km MODIS/USGS static land-use tables that misclassify Rancaekek's industrial belt as cropland.
 * **Prithvi-WxC (Weather & Climate Foundation Model):** Fine-tuned on MERRA-2 with downscaling and off-grid point-assimilation capabilities; fuses sparse **BMKG Automatic Weather Station (AWS)** point logs and satellite radiances into coarse reanalysis grids to correct afternoon warm/dry PBL biases prior to WRF initialization.
 * **Prithvi-EO (Harmonized Landsat / Sentinel-2):**
-  1. *Pre-event composite (early Feb 2024):* Maps 30 m impervious industrial roofs vs. flooded rice paddies (*sawah*) vs. volcanic forest slopes—capturing the exact sensible/latent heat flux contrast that generates baroclinic (solenoidal) horizontal vorticity near the ground.
+  1. *Pre-event composite (early Feb 2024):* Maps 30 m impervious industrial roofs vs. flooded rice paddies (*sawah*) vs. volcanic forest slopes, capturing the exact sensible/latent heat flux contrast that generates baroclinic (solenoidal) horizontal vorticity near the ground.
   2. *Post-event change detection (paired with Sentinel-1 SAR):* Maps the ~4 km structural damage scar and debris fall vectors as geospatial ground truth.
 
-### Stage 4 — The Python-to-WRF-LES (and CM1) Physics Bridge
+### Stage 4: The Python-to-WRF-LES (and CM1) Physics Bridge
 Bypass legacy GRIB wrestling using a clean Python pipeline:
 1. **Direct WPS Injection (`xarray` + `metpy` + `pywinter`):** Convert selected AI/reanalysis Zarr/NetCDF pressure-level fields directly into **WRF WPS Intermediate Format** (`FILE:YYYY-MM-DD_HH`), or patch `met_em.d01.*.nc` directly.
 2. **High-Res Terrain & Urban Surgery (`rioxarray` + `geopandas`):** Replace default `geo_em` topography and land-use with **8 m BIG DEMNAS / 30 m Copernicus GLO-30** and **Prithvi-EO 30 m land cover / Google Open Buildings 2.5D** urban fractions.
@@ -75,14 +75,14 @@ Bypass legacy GRIB wrestling using a clean Python pipeline:
      * `sf_urban_physics = 1` (Single-Layer Urban Canopy Model) for the Bandung–Rancaekek industrial corridor.
      * Double-moment microphysics (**Morrison `mp_physics = 10`** or **NSSL 2-moment `mp_physics = 17`**) for accurate cold-pool buoyancy and outflow-boundary speed.
    * **Pseudo-Radar Latent Heat Nudging (LHN):** Convert **PARDIG 15-min precipitation rates** (`07:30–08:30 UTC`) into a 3D diabatic heating profile to nudge convective initiation onto the exact Rancaekek cell when Doppler radar mosaics are unavailable.
-4. **Fast Companion Model — CM1 (Cloud Model 1):** George Bryan's **CM1** compiles in ~2 minutes on Debian WSL2, supports real 30 m terrain (`terrain_opt`), and can be initialized directly from a WeatherNext 3 + ERA5 + BMKG thermodynamic sounding at **50–100 m LES resolution**—ideal for rapid hypothesis testing before full WRF-LES production runs.
+4. **Fast Companion Model, CM1 (Cloud Model 1):** George Bryan's **CM1** compiles in ~2 minutes on Debian WSL2, supports real 30 m terrain (`terrain_opt`), and can be initialized directly from a WeatherNext 3 + ERA5 + BMKG thermodynamic sounding at **50–100 m LES resolution**, ideal for rapid hypothesis testing before full WRF-LES production runs.
 
-### Stage 5 — Forensic Verification & Counterfactual Ablation
+### Stage 5: Forensic Verification & Counterfactual Ablation
 * **Geospatial Swath Verification (`wrf-python` + `geopandas`):** Overlay the 100 m WRF-LES swath of **0–1 km Updraft Helicity**, near-surface vertical vorticity ($\zeta_z > 0.05\ \text{s}^{-1}$), pressure drop ($\Delta p$), and peak 10 m tangential wind onto the **Prithvi-EO / Sentinel-1 damage corridor**.
 * **Crowdsourced Photogrammetry Constraint:** Extract empirical funnel width, translation speed, and debris tangential velocity via optical flow on geolocated eyewitness smartphone videos along Jalan Raya Rancaekek.
 * **Causal Counterfactuals (2–3 hour inner-domain re-runs):**
-  1. *No-Factory Experiment:* Replace Rancaekek's industrial heat island with wet *sawah*—measure the drop in near-surface baroclinic vorticity.
-  2. *Smoothed-Caldera Experiment:* Damp Mt. Manglayang / eastern rim relief by 50%—test whether convergence still locks over Rancaekek.
+  1. *No-Factory Experiment:* Replace Rancaekek's industrial heat island with wet *sawah*, measure the drop in near-surface baroclinic vorticity.
+  2. *Smoothed-Caldera Experiment:* Damp Mt. Manglayang / eastern rim relief by 50%, test whether convergence still locks over Rancaekek.
 
 ---
 
@@ -113,8 +113,8 @@ Bypass legacy GRIB wrestling using a clean Python pipeline:
 
 You do **not** need WRF installed to start:
 
-1. **Phase 1 — Open-Data Reconnaissance (Pure Python, Today):** Pull `PARDIG` (`gs://pardig_1/`), `SatWeave` (`gs://satweave_1/`), native `Himawari-9`, and `ERA5` over the Bandung Basin (`lat: -7.4 to -6.5, lon: 107.2 to 108.2`) for `21 Feb 2024 00:00–12:00 UTC`.
-2. **Phase 2 — High-Res Physics (WSL2 Debian on ThinkStation P720 or Cloud):**
+1. **Phase 1, Open-Data Reconnaissance (Pure Python, Today):** Pull `PARDIG` (`gs://pardig_1/`), `SatWeave` (`gs://satweave_1/`), native `Himawari-9`, and `ERA5` over the Bandung Basin (`lat: -7.4 to -6.5, lon: 107.2 to 108.2`) for `21 Feb 2024 00:00–12:00 UTC`.
+2. **Phase 2, High-Res Physics (WSL2 Debian on ThinkStation P720 or Cloud):**
    * Keep source code, `Build_WRF`, and active `wrfout` scratch on WSL2's **native Linux ext4 filesystem** (`~/wrf_runs/`), **never** on `/mnt/c/...` (which is 10–20× slower for NetCDF I/O).
    * Configure `%UserProfile%\.wslconfig` to allocate sufficient RAM/cores (Windows defaults to capping WSL2 at 50% of host RAM).
    * Test rapid 100 m LES hypotheses in **CM1** first, then execute full nested **WRF-ARW → WRF-LES**.
@@ -145,7 +145,7 @@ Reviewed: [`0_install_WRF_on_WSL2.md`](https://gist.github.com/bennyistanto/fb5d
    * Archive filename mismatch: downloads `geog_high_res_mandatory.tar.gz`, then extracts `geog.tar.gz`. Use `tar -xzf geog_high_res_mandatory.tar.gz` (it already unpacks as `WPS_GEOG/`).
    * Missing single quotes in Fortran namelist: change `geog_data_path = /home/.../WPS_GEOG` to `geog_data_path = '/home/<user>/Build_WRF/WPS_GEOG'`.
 7. **Shell & Modern GCC (Debian 12/13) Hygiene:**
-   * Fresh Debian WSL2 defaults to `bash` (`~/.bashrc`), not `zsh` (`~/.zshrc`)—update paths accordingly unless you install `zsh` first.
+   * Fresh Debian WSL2 defaults to `bash` (`~/.bashrc`), not `zsh` (`~/.zshrc`), update paths accordingly unless you install `zsh` first.
    * On Debian 13 (GCC 14+), ancient `jasper-1.900.1` and `libpng-1.2.50` can fail on strict implicit-function-declaration rules; add `CFLAGS="-Wno-implicit-function-declaration"` (or use modern `zlib`/`libpng` + `jasper` or Debian's apt packages).
 
 ---

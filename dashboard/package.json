@@ -1,0 +1,15 @@
+{
+  "name": "rancaekek-tornado-observatory",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "observable preview",
+    "build": "observable build",
+    "clean": "rimraf dist .observablehq/cache"
+  },
+  "dependencies": {
+    "@observablehq/framework": "^1.13.3",
+    "d3": "^7.9.0",
+    "three": "^0.170.0"
+  }
+}

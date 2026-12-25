@@ -223,8 +223,8 @@ __marimo__/
 .streamlit/secrets.toml
 
 # WRF / WPS / CM1 simulation & large geospatial data artifacts
-data/
-runs/
+/data/
+/runs/
 wrfout_*
 wrfinput_*
 wrfbdy_*
@@ -252,3 +252,9 @@ cm1out*.nc
 
 # Repo
 temp/
+
+# Observable Framework Dashboard build artifacts
+dashboard/node_modules/
+dashboard/dist/
+**/.observablehq/cache/
+dashboard/src/figures/

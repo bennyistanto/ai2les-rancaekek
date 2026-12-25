@@ -107,7 +107,7 @@ gfortran --version
 
 > **Why checking your GCC/GFortran version matters:**  
 > * **GCC 10+ (including Debian 12's GCC 12 and Debian 13's GCC 14):** `gfortran` treats certain legacy Fortran argument type mismatches (common in older MPI/WRF routines) as hard errors unless `-fallow-argument-mismatch` is passed.  
-> * **GCC 14+ (Debian 13 Trixie):** `gcc` treats implicit C function declarations as hard errors, which affects legacy library tarballs such as `jasper-1.900.1` and `libpng-1.2.50`. We handle both flags explicitly in Section 3 below.
+> * **GCC 14+ (Debian 13 Trixie):** `gcc` treats implicit C function declarations as hard errors, which affects legacy library tarballs such as `jasper-1.900.1` and `libpng-1.2.50`. I handle both flags explicitly in Section 3 below.
 
 Besides the compilers needed to create the WRF executables, the WRF build process uses scripts as the primary interface for users. For the WRF scripting system to function properly, it is essential to have the following installed: `csh`, `perl`, and `sh`.
 
@@ -260,7 +260,7 @@ sudo apt-get install -y m4 flex bison libtirpc-dev libcurl4-openssl-dev libxml2-
     libjson-c-dev valgrind git wget curl nano pkg-config time libtool
 ```
 
-### 2.4. Conda / Miniforge (Optional — For Python Post-Processing)
+### 2.4. Conda / Miniforge (Optional: For Python Post-Processing)
 
 **OPTIONAL:** Conda will be used later after successfully running the WRF model when you want to analyze, visualize, or preprocess inputs/outputs in Python (`xarray`, `wrf-python`, `metpy`, `salem`, `pywinter`, `rioxarray`). If you only need to compile WRF right now, you can skip this step.
 
@@ -325,11 +325,11 @@ The essential libraries required for WRF and WPS are:
 
 This is the **#1 source of confusion** when building WRF + WPS from source:
 
-* **Option 1 — Standard Serial HDF5 + NetCDF (Recommended for 95% of users):**
+* **Option 1, Standard Serial HDF5 + NetCDF (Recommended for 95% of users):**
   * You still compile **WRF with `dmpar` (MPI parallel)** so `wrf.exe` runs across all your CPU cores!
-  * WRF's default I/O (`io_form = 2`, standard NetCDF-4) gathers output through Rank 0—or writes per-rank split files (`io_form = 102`)—and **does not require** parallel HDF5 (`--enable-parallel`).
+  * WRF's default I/O (`io_form = 2`, standard NetCDF-4) gathers output through Rank 0, or writes per-rank split files (`io_form = 102`), and **does not require** parallel HDF5 (`--enable-parallel`).
   * **Big benefit:** Building HDF5, `netcdf-c`, and `netcdf-fortran` with standard `gcc`/`gfortran` makes compiling **WPS in serial mode (`Option 1`)** completely clean and avoids MPI linker conflicts.
-* **Option 2 — Parallel HDF5 + NetCDF (`CC=mpicc --enable-parallel`):**
+* **Option 2, Parallel HDF5 + NetCDF (`CC=mpicc --enable-parallel`):**
   * Only needed if you plan to run massive multi-node domains using parallel NetCDF-4 I/O (`io_form = 11` / parallel HDF5).
   * **Mandatory rule:** If you compile HDF5 and NetCDF with `CC=mpicc`, you **must** also compile **WPS with `dmpar` (`Option 3`)** so WPS links against the MPI libraries cleanly.
 
@@ -408,8 +408,8 @@ Verify that the paths loaded properly:
 echo "$DIR" && echo "$NETCDF"
 ```
 
-> **Why we do NOT export `LIBS="..."` globally here:**  
-> Earlier versions of this guide permanently added `export LIBS="-lnetcdf -lz -lhdf5_hl -lhdf5 -lm"` to `~/.zshrc` before compiling `netcdf-fortran`. Leaving `LIBS` set permanently in your shell forces *every* future `./configure` script (including unrelated tools, CM1, or Python C-extensions) to link against NetCDF/HDF5, which can cause unexpected build failures. Instead, we pass `LIBS` **inline** only on the `netcdf-fortran` configure line below!
+> **Why this guide does NOT export `LIBS="..."` globally here:**  
+> Earlier versions of this guide permanently added `export LIBS="-lnetcdf -lz -lhdf5_hl -lhdf5 -lm"` to `~/.zshrc` before compiling `netcdf-fortran`. Leaving `LIBS` set permanently in your shell forces *every* future `./configure` script (including unrelated tools, CM1, or Python C-extensions) to link against NetCDF/HDF5, which can cause unexpected build failures. Instead, I pass `LIBS` **inline** only on the `netcdf-fortran` configure line below!
 
 ### 3.4. Build Each Library Step-by-Step
 
@@ -501,7 +501,7 @@ cd ..
 
 Details on configuration: [https://docs.hdfgroup.org/hdf5/develop/_l_b_compiling.html](https://docs.hdfgroup.org/hdf5/develop/_l_b_compiling.html)
 
-* **Option 1 — Serial HDF5 (Recommended for clean WRF `dmpar` + WPS `serial`):**
+* **Option 1, Serial HDF5 (Recommended for clean WRF `dmpar` + WPS `serial`):**
 
   ```bash
   cd ~/Build_WRF/LIBRARIES
@@ -517,7 +517,7 @@ Details on configuration: [https://docs.hdfgroup.org/hdf5/develop/_l_b_compiling
   cd ..
   ```
 
-* **Option 2 — Parallel HDF5 (Only if you specifically want Parallel NetCDF-4 I/O; requires WPS `dmpar`):**
+* **Option 2, Parallel HDF5 (Only if you specifically want Parallel NetCDF-4 I/O; requires WPS `dmpar`):**
 
   ```bash
   CC=mpicc FC=mpif90 F77=mpif77 CXX=mpicxx \
@@ -542,7 +542,7 @@ Details on configuration: [https://docs.hdfgroup.org/hdf5/develop/_l_b_compiling
 
 Details on configuration: [https://github.com/Unidata/netcdf-c/blob/main/INSTALL.md](https://github.com/Unidata/netcdf-c/blob/main/INSTALL.md)
 
-* **Option 1 — Serial NetCDF-C (Matches Serial HDF5 above — Recommended):**
+* **Option 1, Serial NetCDF-C (Matches Serial HDF5 above, Recommended):**
 
   ```bash
   cd ~/Build_WRF/LIBRARIES
@@ -561,7 +561,7 @@ Details on configuration: [https://github.com/Unidata/netcdf-c/blob/main/INSTALL
   cd ..
   ```
 
-* **Option 2 — Parallel NetCDF-C (Matches Parallel HDF5 above):**
+* **Option 2, Parallel NetCDF-C (Matches Parallel HDF5 above):**
 
   ```bash
   CC=mpicc FC=mpif90 F77=mpif77 CXX=mpicxx \
@@ -586,9 +586,9 @@ nc-config --all
 
 #### 7. NetCDF-Fortran
 
-Notice how we pass `CPPFLAGS`, `LDFLAGS`, and `LIBS` **inline** so `LIBS` does not pollute your global shell environment afterward!
+Notice how this command passes `CPPFLAGS`, `LDFLAGS`, and `LIBS` **inline** so `LIBS` does not pollute your global shell environment afterward!
 
-* **Option 1 — Serial NetCDF-Fortran (Matches Serial NetCDF-C — Recommended):**
+* **Option 1, Serial NetCDF-Fortran (Matches Serial NetCDF-C, Recommended):**
 
   ```bash
   cd ~/Build_WRF/LIBRARIES
@@ -607,7 +607,7 @@ Notice how we pass `CPPFLAGS`, `LDFLAGS`, and `LIBS` **inline** so `LIBS` does n
   cd ..
   ```
 
-* **Option 2 — Parallel NetCDF-Fortran (Matches Parallel NetCDF-C):**
+* **Option 2, Parallel NetCDF-Fortran (Matches Parallel NetCDF-C):**
 
   ```bash
   CC=mpicc FC=mpif90 F77=mpif77 CXX=mpicxx \
@@ -631,7 +631,7 @@ nf-config --all
 
 > **Important Reminders:**  
 > * The `--prefix` installation directory must always be different from the unpacked source directory.  
-> * Because we built shared libraries (`.so`), `$NETCDF/lib` and `$DIR/grib2/lib` must remain in `LD_LIBRARY_PATH` (already configured in Section 3.3).
+> * Because this build uses shared libraries (`.so`), `$NETCDF/lib` and `$DIR/grib2/lib` must remain in `LD_LIBRARY_PATH` (already configured in Section 3.3).
 
 ---
 
@@ -729,7 +729,7 @@ Once all library compatibility tests pass, you can clone and build WRF from the 
   cd ~/Build_WRF/WRF
   ```
 
-* *(Optional — only if you plan to use moving / vortex-following nests on Debian 12/13):* Since `libtirpc-dev` places `rpc/types.h` under `/usr/include/tirpc`, include it in `CPPFLAGS` before configuring:
+* *(Optional, only if you plan to use moving / vortex-following nests on Debian 12/13):* Since `libtirpc-dev` places `rpc/types.h` under `/usr/include/tirpc`, include it in `CPPFLAGS` before configuring:
 
   ```bash
   export CPPFLAGS="-I/usr/include/tirpc -I$DIR/grib2/include"
@@ -776,7 +776,7 @@ Once all library compatibility tests pass, you can clone and build WRF from the 
 * Next, compile WRF for your target case. Available case names include:
 
   ```text
-  em_real             (3D real-data case — most common!)
+  em_real             (3D real-data case, most common!)
   em_quarter_ss       (3D idealized supercell)
   em_b_wave           (3D idealized baroclinic wave)
   em_les              (3D idealized Large-Eddy Simulation)
@@ -870,8 +870,8 @@ After WRF compiles cleanly, build **WPS** (WRF Pre-Processing System) for real-d
      4.  Linux x86_64, gfortran    (dmpar_NO_GRIB2)
   ```
 
-  **Which option should you pick — `1` (`serial`) or `3` (`dmpar`)?**
-  * **Choose `1` (`serial` with GRIB2)** if you compiled HDF5/NetCDF **serially (Option 1 in Section 3.4)**. This is NCAR's standard recommendation—even when WRF itself is compiled with `dmpar`! Serial `geogrid.exe`, `ungrib.exe`, and `metgrid.exe` run in seconds to a few minutes for regional domains and avoid MPI linker issues.
+  **Which option should you pick, `1` (`serial`) or `3` (`dmpar`)?**
+  * **Choose `1` (`serial` with GRIB2)** if you compiled HDF5/NetCDF **serially (Option 1 in Section 3.4)**. This is NCAR's standard recommendation, even when WRF itself is compiled with `dmpar`! Serial `geogrid.exe`, `ungrib.exe`, and `metgrid.exe` run in seconds to a few minutes for regional domains and avoid MPI linker issues.
   * **Choose `3` (`dmpar` with GRIB2)** if you compiled HDF5/NetCDF with **parallel MPI (`CC=mpicc`, Option 2 in Section 3.4)**, OR if you are generating very large sub-kilometer domains and want to parallelize `geogrid.exe` / `metgrid.exe` with `mpirun -np 8 ./geogrid.exe`. *(Note: `ungrib.exe` always runs serially regardless of whether you choose `1` or `3`.)*
 
 * **Quick `configure.wps` sanity check (important when NetCDF-4 / HDF5 is enabled):**  
@@ -929,7 +929,7 @@ To run real-data simulations, `geogrid.exe` requires terrestrial static fields (
   nano namelist.wps
   ```
 
-  Set `geog_data_path` — **note that Fortran namelists require single quotes around string paths**:
+  Set `geog_data_path`, **note that Fortran namelists require single quotes around string paths**:
 
   ```fortran
   geog_data_path = '/home/bennyistanto/Build_WRF/WPS_GEOG/',
