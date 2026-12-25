@@ -136,7 +136,7 @@ $$
 Over mountainous terrain, raw surface pressure $p_s(x,y)$ varies by `> 35 hPa` simply due to elevation. Isolating pure vortex-core dynamic suction removes terrain elevation and the diurnal tide:
 
 $$
-\Delta p_{\text{dyn}}(x,y,t) = \left[p_s(x,y,t) - p_s(x,y,t_0)\right] - \operatorname{median}_{(x',y')}\!\left[p_s(x',y',t) - p_s(x',y',t_0)\right]
+\Delta p_{\text{dyn}}(x,y,t) = \left[p_s(x,y,t) - p_s(x,y,t_0)\right] - \mathrm{median}_{(x',y')}\,\left[p_s(x',y',t) - p_s(x',y',t_0)\right]
 $$
 
 **6. Selective Steep-Slope Limiter for Volcanic LES Stability:**
@@ -196,7 +196,7 @@ Because tropical West Java remains cloud-covered after February storms, I paired
 
 ### 6.1 Six-Scale Resolution Cascade Summary
 
-| Model / Experiment | Grid Size | Peak Spin $\|\zeta_z\|$ (`s⁻¹`) | Peak Wind (`km/h` · `m/s`) | Core Suction $\Delta p$ (`hPa`) | Peak Updraft (`m/s`) |
+| Model / Experiment | Grid Size | Peak Spin $\lvert \zeta_z \rvert$ (`s⁻¹`) | Peak Wind (`km/h` · `m/s`) | Core Suction $\Delta p$ (`hPa`) | Peak Updraft (`m/s`) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **`WRF d03`** (City-Scale NWP) | `1,000 m` | `0.0061` (`1×`) | `42 km/h` (`11.8`) | `-0.15` | `30.8` |
 | **`WRF d04`** (Sub-km + `30 m` DEM) | `333 m` | `0.0255` (`4.2×`) | `68 km/h` (`18.8`) | `-0.30` | `29.2` |
