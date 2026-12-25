@@ -1,7 +1,12 @@
-# CM1 Companion LES Configurations
+# CM1 (`cm1r22.0`) `50 m` Vortex-Core Microscope Configurations
 
-Fast idealized / semi-idealized 50–100 m LES experiments using George Bryan's **Cloud Model 1 (CM1)** (`~/Build_WRF/CM1`) to rapidly test Bandung Basin thermodynamic soundings, topographic channeling (30 m DEMNAS/GLO-30 terrain via `terrain_opt`), and surface heat-flux heterogeneity before full nested WRF-LES production runs.
+Companion idealized / semi-idealized **50 m LES** experiments using George Bryan's **Cloud Model 1 (CM1, `cm1r22.0`)** built on WSL2 Debian (`-DMPI -DNETCDF -DNCFPLUS -O3 -march=native`) to test:
+1. **Non-Supercell Tornadogenesis Mechanism (Wakimoto & Wilson 1989 / Lee & Wilhelmson 1997):** Comparing flat-ground convective initiation (`CM1-NO-BOUNDARY`, no shear line) against a caldera-channeled low-level outflow shear boundary ($u_{\text{pert}}(y,z) = +5.5\tanh\!\left(\frac{y - y_c}{500\,\text{m}}\right)\cos\!\left(\frac{\pi z}{2 \cdot 1800\,\text{m}}\right)$, $\zeta_0 = -0.011\ \text{s}^{-1}$ Southern Hemisphere cyclonic, matching `WRF d04/d05`) triggered by zero-thermal-bias **Naylor & Gilmore (2012) Updraft Nudging** (`iinit = 12`, $w_{\max} = 12\ \text{m/s}$, $r = 2.5\ \text{km}$, ramped off by `t = 11 min`).
+2. **Sub-100 m Vortex Stretching & Full-PBL `0–3 km CAPE` Heat-Island Bifurcation:** `160×160×53` stretched grid (`5.0 km × 5.0 km` uniform `50 m` inner core expanding to `20.0 km × 20.0 km`; `dz_bot = 25 m` lowest half-level at `12.5 m` AGL) comparing **`CM1-50m-CTRL`** (`0–3 km CAPE = 225 J/kg`, urban `lu0 = 1`) vs. **`CM1-50m-COOL-SAWAH`** (`0–3 km CAPE = 0 J/kg`, cropland `lu0 = 12`).
 
-## Planned Experiments
-- `namelist.input.ctrl` — 100 m LES initialized with 21 Feb 2024 pre-storm Bandung sounding (ERA5 + WeatherNext 3 + BMKG AWS) and real eastern Bandung Basin terrain.
-- `namelist.input.50m` — High-resolution 50 m vortex-stretching sensitivity test.
+## Files
+- [`namelist.input.50m`](namelist.input.50m) — Production `50 m` CM1 namelist (`28 min` integration, `15 s` high-frequency stats, `2 min` 3D snapshots, WENO-5 scalar advection, Morrison 2-moment microphysics, 3D TKE SGS, Southern Hemisphere Coriolis $f = -1.76\times 10^{-5}\ \text{s}^{-1}$).
+- [`init3d_rancaekek_iinit12.patch`](init3d_rancaekek_iinit12.patch) — Unified diff against stock `cm1r22.0/src/init3d.F` implementing `iinit = 12` Rancaekek caldera convergence lift + Lee & Wilhelmson (1997) SH cyclonic shear boundary.
+- [`input_sounding_wrfd03_08Z_675m`](input_sounding_wrfd03_08Z_675m) — **`CM1-CTRL`**: true `681 m` valley-floor pre-storm sounding extracted from validated `WRF d03` (`2024-02-21 08:00 UTC`), $T_{2\text{m}} = 29.13^\circ\text{C}$, $\text{SBCAPE} = 3,022\ \text{J kg}^{-1}$, $\text{0–3 km CAPE} = 225\ \text{J kg}^{-1}$, $\text{CIN} = 0$, curved `0–2.4 km` basin wind shear (`7.2 m/s`, `110°` turning).
+- [`input_sounding_wrfd03_08Z_coolsawah`](input_sounding_wrfd03_08Z_coolsawah) — **`CM1-COOL-SAWAH`**: counterfactual irrigated-paddy sounding (`-2.5 K` PBL cooling linearly tapered to `1 km`, `+0.3 g/kg` moisture), $\text{SBCAPE} = 2,533\ \text{J kg}^{-1}$, **$\text{0–3 km CAPE} = 0\ \text{J kg}^{-1}$**, identical wind profile.
+- [`input_sounding_20240221_06Z`](input_sounding_20240221_06Z) — Earlier raw `0.25°` ARCO-ERA5 sounding (`1,076 m` smoothed surface) retained for reference.

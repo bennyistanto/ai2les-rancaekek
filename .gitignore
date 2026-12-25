@@ -249,3 +249,6 @@ cm1out*.nc
 *.tiff
 *.h5
 *.hdf5
+
+# Repo
+temp/

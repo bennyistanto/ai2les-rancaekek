@@ -1,0 +1,40 @@
+--- init3d.F.orig	2026-12-25 08:36:47.111327489 +0700
++++ init3d.F	2026-12-25 10:14:03.967871977 +0700
+@@ -1386,19 +1386,31 @@
+       ELSEIF(iinit.eq.12)THEN
+ 
+         xc_wnudge     =  centerx                   ! x_c (m), center point of nudging in x
+-        xr_wnudge     =  10000.0                   ! x_r (m), radius of nudging in x
++        xr_wnudge     =   2500.0                   ! x_r (m), Rancaekek caldera outflow convergence radius (m)
+ 
+         yc_wnudge     =  centery                   ! y_c (m), center point of nudging in y
+-        yr_wnudge     =  10000.0                   ! y_r (m), radius of nudging in y
++        yr_wnudge     =   2500.0                   ! y_r (m), Rancaekek caldera outflow convergence radius (m)
+ 
+         zc_wnudge     =   1500.0                   ! z_c (m), center point of nudging in z
+-        zr_wnudge     =   1500.0                   ! z_r (m), radius of nudging in z
++        zr_wnudge     =   1500.0                   ! z_r (m), vertical radius of nudging (0-3 km)
+ 
+         alpha_wnudge  =      0.5                   ! alpha (1/s), inverse e-folding time for nudging
+-        wmax_wnudge   =     10.0                   ! w_max (m/s), max value of w to nudge towards
++        wmax_wnudge   =     12.0                   ! w_max (m/s), caldera outflow convergence lift
+ 
+-        t1_wnudge     =    900.0                   ! time (s) to start ramping down nudging
+-        t2_wnudge     =   1200.0                   ! time (s) to turn off nudging
++        t1_wnudge     =    420.0                   ! time (s) to start ramping down nudging (7 min)
++        t2_wnudge     =    660.0                   ! time (s) to turn off nudging (11 min)
++
++        ! Lee & Wilhelmson (1997) / Rancaekek caldera outflow shear boundary (WRF d04/d05 scale):
++        ! u_pert(y,z) = +U0 * tanh((y-yc)/Ls) * cos(pi*z/(2*Hs)) -> SH cyclonic zeta_0 = -U0/Ls = -0.011 s^-1
++        do k=1,nk
++          do j=1,nj
++            do i=1,ni+1
++              if( zh(1,1,k).lt.1800.0 )then
++                ua(i,j,k) = ua(i,j,k) + 5.5*tanh((yh(j)-centery)/500.0)*cos(0.5*pi*zh(1,1,k)/1800.0)
++              endif
++            enddo
++          enddo
++        enddo
+ 
+ 
+         ! Don't change anything below here:

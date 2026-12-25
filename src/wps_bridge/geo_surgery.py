@@ -176,9 +176,9 @@ def inject_highres_surface(
                 counts = np.bincount(valid, minlength=n_cat).astype(np.float32)
                 fracs = counts / float(valid.size)
 
-                # Counterfactual: replace Rancaekek industrial built-up (class 13 -> idx 12) with cropland (class 12 -> idx 11)
+                # Counterfactual: replace industrial/urban built-up (class 13 -> idx 12) across d05 with cropland/sawah (class 12 -> idx 11)
                 if mode == "nofactory":
-                    if (-7.02 <= lats[j, i] <= -6.88) and (107.70 <= lons[j, i] <= 107.84):
+                    if (-7.05 <= lats[j, i] <= -6.85) and (107.64 <= lons[j, i] <= 107.87):
                         fracs[11] += fracs[12]
                         fracs[12] = 0.0
 
