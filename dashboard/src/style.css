@@ -692,10 +692,12 @@ input[type="range"].hairline::-moz-range-thumb {
   z-index: 4;
 }
 
-.axis-card-head {
+.axis-card-head,
+.hud-card-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.55rem;
   margin-bottom: 0.45rem;
   font-size: 0.69rem;
   font-weight: 700;
@@ -704,7 +706,14 @@ input[type="range"].hairline::-moz-range-thumb {
   color: var(--ink-2);
 }
 
-.axis-card-head button {
+.hud-head-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.axis-card-head button,
+.hud-card-head button {
   font: inherit;
   font-size: 0.7rem;
   text-transform: none;
@@ -717,10 +726,29 @@ input[type="range"].hairline::-moz-range-thumb {
   cursor: pointer;
 }
 
-.axis-card-head button:hover {
+.axis-card-head button:hover,
+.hud-card-head button:hover {
   background: var(--ink);
   color: #ffffff;
   border-color: var(--ink);
+}
+
+.axis-card.collapsed,
+.cube-legend-card.collapsed {
+  width: auto;
+  max-width: none;
+  padding: 0.36rem 0.6rem;
+}
+
+.axis-card.collapsed .axis-card-head,
+.cube-legend-card.collapsed .hud-card-head {
+  margin-bottom: 0;
+}
+
+.axis-card.collapsed .axis-body,
+.axis-card.collapsed #btn-ax-center,
+.cube-legend-card.collapsed #leg-body {
+  display: none;
 }
 
 .axis-row {
@@ -1396,10 +1424,10 @@ details summary {
   font-size: 0.92rem;
 }
 
-/* ---------- Institutional Comparison Matrix (BMKG / BRIN / ITB) ---------- */
+/* ---------- Institutional Comparison Matrix (BMKG / BRIN / IPB / ITB) ---------- */
 .inst-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 0.95rem;
   margin-top: 0.8rem;
 }
@@ -1608,4 +1636,59 @@ details summary {
   margin-top: 0.65rem;
   padding-top: 0.6rem;
   border-top: 1px solid var(--rule);
+}
+
+/* ---------- Mobile & Tablet Responsiveness ---------- */
+@media (max-width: 768px) {
+  #observablehq-center {
+    margin: 0.35rem 0.65rem;
+  }
+  .cube-stage {
+    min-height: 430px;
+  }
+  .compass-hud {
+    top: 8px;
+    left: 8px;
+    padding: 4px 6px;
+  }
+  .compass-dial {
+    width: 42px;
+    height: 42px;
+  }
+  .compass-bearing {
+    font-size: 0.62rem;
+  }
+  .cube-nav-btns {
+    top: 8px;
+    right: 8px;
+    max-width: calc(100% - 92px);
+  }
+  .cube-nav-btns button {
+    font-size: 0.72rem;
+    padding: 0.22rem 0.44rem;
+  }
+  .axis-card {
+    right: 8px;
+    bottom: 8px;
+    width: min(286px, calc(100% - 16px));
+  }
+  .cube-legend-card {
+    left: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 16px);
+  }
+  .seg {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .seg button {
+    border-left-width: 1px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    padding: 0.3rem 0.56rem;
+  }
+  .ctl-select {
+    min-width: 0;
+    width: 100%;
+  }
 }

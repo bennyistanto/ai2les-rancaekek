@@ -66,7 +66,7 @@ function sampleGrid(grid, uNorm, vNorm) {
   return a * (1 - fy) + b * fy;
 }
 
-export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, adminData = null) {
+export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, adminData = null, terrainTexUrls = null) {
   const screen = document.createElement("div");
   screen.className = "screen";
 
@@ -213,36 +213,66 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
 
   const legendCard = document.createElement("div");
   legendCard.className = "cube-legend-card";
+  legendCard.innerHTML = `
+    <div class="hud-card-head">
+      <span>Legend</span>
+      <button type="button" id="btn-toggle-leg" title="Show or hide legend">Hide</button>
+    </div>
+    <div id="leg-body"></div>
+  `;
 
   const axisCard = document.createElement("div");
   axisCard.className = "axis-card";
   axisCard.innerHTML = `
     <div class="axis-card-head">
-      <span>Move Inside Cube (X · Y · Z)</span>
-      <button id="btn-ax-center" title="Re-center camera target">Center</button>
+      <span>Move X · Y · Z</span>
+      <div class="hud-head-btns">
+        <button type="button" id="btn-ax-center" title="Re-center camera target">Center</button>
+        <button type="button" id="btn-toggle-ax" title="Show or hide X Y Z controls">Hide</button>
+      </div>
     </div>
-    <div class="axis-row">
-      <span class="ax-tag">X (E–W)</span>
-      <button class="nudge" data-ax="x" data-dir="-1" title="Move West">◀</button>
-      <input id="rng-x" class="hairline" type="range" min="-10" max="10" step="0.2" value="0" />
-      <button class="nudge" data-ax="x" data-dir="1" title="Move East">▶</button>
-      <span id="val-x" class="ax-val">0.0 km</span>
-    </div>
-    <div class="axis-row">
-      <span class="ax-tag">Y (S–N)</span>
-      <button class="nudge" data-ax="y" data-dir="-1" title="Move South">▼</button>
-      <input id="rng-y" class="hairline" type="range" min="-9" max="9" step="0.2" value="0" />
-      <button class="nudge" data-ax="y" data-dir="1" title="Move North">▲</button>
-      <span id="val-y" class="ax-val">0.0 km</span>
-    </div>
-    <div class="axis-row">
-      <span class="ax-tag">Z (Alt)</span>
-      <button class="nudge" data-ax="z" data-dir="-1" title="Move Down">↓</button>
-      <input id="rng-z" class="hairline" type="range" min="0.2" max="6.0" step="0.1" value="1.2" />
-      <button class="nudge" data-ax="z" data-dir="1" title="Move Up">↑</button>
-      <span id="val-z" class="ax-val">1.2 km</span>
+    <div class="axis-body">
+      <div class="axis-row">
+        <span class="ax-tag">X (E–W)</span>
+        <button class="nudge" data-ax="x" data-dir="-1" title="Move West">◀</button>
+        <input id="rng-x" class="hairline" type="range" min="-10" max="10" step="0.2" value="0" />
+        <button class="nudge" data-ax="x" data-dir="1" title="Move East">▶</button>
+        <span id="val-x" class="ax-val">0.0 km</span>
+      </div>
+      <div class="axis-row">
+        <span class="ax-tag">Y (S–N)</span>
+        <button class="nudge" data-ax="y" data-dir="-1" title="Move South">▼</button>
+        <input id="rng-y" class="hairline" type="range" min="-9" max="9" step="0.2" value="0" />
+        <button class="nudge" data-ax="y" data-dir="1" title="Move North">▲</button>
+        <span id="val-y" class="ax-val">0.0 km</span>
+      </div>
+      <div class="axis-row">
+        <span class="ax-tag">Z (Alt)</span>
+        <button class="nudge" data-ax="z" data-dir="-1" title="Move Down">↓</button>
+        <input id="rng-z" class="hairline" type="range" min="0.2" max="6.0" step="0.1" value="1.2" />
+        <button class="nudge" data-ax="z" data-dir="1" title="Move Up">↑</button>
+        <span id="val-z" class="ax-val">1.2 km</span>
+      </div>
     </div>
   `;
+
+  // Collapsible HUD controls (start collapsed automatically on narrow mobile screens for a clear 3D view)
+  const btnToggleLeg = legendCard.querySelector("#btn-toggle-leg");
+  const btnToggleAx = axisCard.querySelector("#btn-toggle-ax");
+  const setLegendCollapsed = (collapsed) => {
+    legendCard.classList.toggle("collapsed", collapsed);
+    btnToggleLeg.textContent = collapsed ? "Show" : "Hide";
+  };
+  const setAxisCollapsed = (collapsed) => {
+    axisCard.classList.toggle("collapsed", collapsed);
+    btnToggleAx.textContent = collapsed ? "Show" : "Hide";
+  };
+  btnToggleLeg.onclick = () => setLegendCollapsed(!legendCard.classList.contains("collapsed"));
+  btnToggleAx.onclick = () => setAxisCollapsed(!axisCard.classList.contains("collapsed"));
+  if (typeof window !== "undefined" && window.innerWidth <= 768) {
+    setLegendCollapsed(true);
+    setAxisCollapsed(true);
+  }
 
   stage.append(compassHud, navBtns, legendCard, axisCard);
 
@@ -281,7 +311,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   foot.className = "screen-foot";
   foot.innerHTML = `
     <span><strong>Tuned to real Rancaekek footage:</strong> Misty overcast storm haze, ragged swaying charcoal-grey column, pale ground mist skirt, and orbiting roofing debris (<a href="https://www.youtube.com/watch?v=Vv5r7SxFx5o" target="_blank" rel="noopener">BBC</a> · <a href="https://www.youtube.com/watch?v=9_ZCK_kYwHY" target="_blank" rel="noopener">Kompas</a>).</span>
-    <span style="font-size:0.78rem;">Scroll down for 6 interactive chapters ↓</span>
+    <span style="font-size:0.78rem;">Scroll down for 7 interactive chapters ↓</span>
   `;
   screen.appendChild(foot);
 
@@ -487,12 +517,12 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   // 6. THREE.JS SCENE: REALISTIC TROPICAL WET-SEASON OVERCAST ATMOSPHERE!
   // =========================================================================
   const scene = new THREE.Scene();
-  // Pale tropical misty-grey storm horizon (matches Kompas & BBC footage!)
-  const clearSky = new THREE.Color(0x98b5cc);
-  const stormSky = new THREE.Color(0x8896a3); // Hazy pale slate-grey overcast so dark charcoal funnel stands out naturally!
+  // Pale tropical sky with gentle haze so 10 m terrain, clouds, and dark funnel all pop cleanly
+  const clearSky = new THREE.Color(0xb2cadf);
+  const stormSky = new THREE.Color(0x9cb0c2);
   const skyColor = stormSky.clone();
   scene.background = skyColor.clone();
-  scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.0105);
+  scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.0052);
 
   const camera = new THREE.PerspectiveCamera(46, 1.5, 0.05, 160);
   camera.position.set(16.5, 11.5, 17.5);
@@ -548,6 +578,48 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   }
   const puffTexA = makeRaggedPuffTexture(1);
   const puffTexB = makeRaggedPuffTexture(3);
+
+  // Wispy slanted rain-curtain texture (soft vertical streaks that fade smoothly at top and bottom, zero hard cylinder bars!)
+  function makeRainCurtainTexture() {
+    const cvs = document.createElement("canvas");
+    cvs.width = 128; cvs.height = 256;
+    const ctx = cvs.getContext("2d");
+    // Soft vertical-gradient veil so rain shafts look like real atmospheric virga/rain curtains
+    const veil = ctx.createLinearGradient(0, 0, 0, 256);
+    veil.addColorStop(0.0, "rgba(186, 206, 226, 0.0)");
+    veil.addColorStop(0.22, "rgba(150, 178, 206, 0.22)");
+    veil.addColorStop(0.76, "rgba(128, 160, 194, 0.28)");
+    veil.addColorStop(1.0, "rgba(128, 160, 194, 0.0)");
+    const hMask = ctx.createRadialGradient(64, 128, 8, 64, 128, 62);
+    hMask.addColorStop(0, "rgba(255,255,255,1)");
+    hMask.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = veil;
+    ctx.fillRect(14, 0, 100, 256);
+    // Fine wind-slanted rain streaks
+    for (let i = 0; i < 24; i++) {
+      const x0 = 18 + (i / 23) * 92 + (Math.sin(i * 5.7) * 4);
+      const y0 = 10 + ((i * 37) % 60);
+      const len = 110 + ((i * 29) % 115);
+      const grad = ctx.createLinearGradient(x0, y0, x0 - 10, y0 + len);
+      grad.addColorStop(0.0, "rgba(215, 232, 248, 0.0)");
+      grad.addColorStop(0.35, "rgba(195, 218, 242, 0.55)");
+      grad.addColorStop(0.85, "rgba(170, 200, 230, 0.35)");
+      grad.addColorStop(1.0, "rgba(170, 200, 230, 0.0)");
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.2 + (i % 2) * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x0 - 11, y0 + len);
+      ctx.stroke();
+    }
+    // Soften horizontal edges cleanly
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.fillStyle = hMask;
+    ctx.fillRect(0, 0, 128, 256);
+    ctx.globalCompositeOperation = "source-over";
+    return new THREE.CanvasTexture(cvs);
+  }
+  const rainCurtainTex = makeRainCurtainTexture();
 
   function makeBadgeSprite(text, bg = "rgba(15,23,42,0.78)", border = "rgba(255,255,255,0.45)", fg = "#f8fafc", scaleX = 3.4, scaleY = 0.58) {
     const cvs = document.createElement("canvas");
@@ -771,57 +843,133 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
 
   const terrGeo = new THREE.PlaneGeometry(x_max - x_min, y_max - y_min, nx - 1, ny - 1);
   terrGeo.rotateX(-Math.PI / 2);
-  const terrMesh = new THREE.Mesh(
-    terrGeo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.03, side: THREE.DoubleSide })
-  );
+
+  // High-resolution 10 m ESA WorldCover + 30 m GLO-30 directional hillshade textures!
+  const texLoader = new THREE.TextureLoader();
+  const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
+  function loadHiResTex(url) {
+    if (!url) return null;
+    const t = texLoader.load(url);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = Math.min(16, maxAniso);
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    return t;
+  }
+  const texTerrCtrl = loadHiResTex(terrainTexUrls?.ctrl);
+  const texTerrNoFac = loadHiResTex(terrainTexUrls?.nofactory);
+  const hasHiResTex = Boolean(texTerrCtrl);
+
+  const terrMat = hasHiResTex
+    ? new THREE.MeshStandardMaterial({ map: texTerrCtrl, roughness: 0.86, metalness: 0.02, side: THREE.DoubleSide })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.03, side: THREE.DoubleSide });
+  const terrMesh = new THREE.Mesh(terrGeo, terrMat);
   wrfGroup.add(terrMesh);
 
-  function updateWrfTerrainMesh(f = null) {
-    const pos = terrGeo.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-    const hArr = wrfScenario === "flatcaldera" ? hgt_flat : hgt_ctrl;
-    const isNoFac = wrfScenario === "nofactory" || wrfScenario === "nofactory_diurnal";
-    const dt2Grid = (showEnv && f && f.dt2_s) ? f.dt2_s : null;
-    const rainGrid = (showEnv && f && f.rain_s) ? f.rain_s : null;
+  // Dedicated high-resolution dynamic Cold Pool & Gust-Front Contour Overlay draped cleanly above 10 m terrain!
+  const cpCanvas = document.createElement("canvas");
+  cpCanvas.width = 360; cpCanvas.height = 300;
+  const cpCtx = cpCanvas.getContext("2d");
+  const cpTex = new THREE.CanvasTexture(cpCanvas);
+  cpTex.minFilter = THREE.LinearFilter;
+  cpTex.magFilter = THREE.LinearFilter;
+  const coldPoolGeo = terrGeo.clone();
+  const coldPoolMesh = new THREE.Mesh(
+    coldPoolGeo,
+    new THREE.MeshBasicMaterial({ map: cpTex, transparent: true, opacity: 1.0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
+  );
+  coldPoolMesh.position.y = 0.045;
+  wrfGroup.add(coldPoolMesh);
 
-    for (let j = 0; j < ny; j++) {
-      const row = ny - 1 - j;
-      const vNorm = row / (ny - 1);
-      for (let i = 0; i < nx; i++) {
-        const idx = j * nx + i;
-        const elevKm = hArr[row][i] / 1000.0;
-        pos.setY(idx, Math.max(0, (elevKm - WRF_Z0_KM) * WRF_Z_EXAG));
-        let luCode = lu[row][i];
-        if (isNoFac && luCode === 13) luCode = 12;
-        const baseC = LU_COLORS[luCode] || [0.36, 0.44, 0.34];
-        const shade = 0.80 + 0.30 * Math.min(1, (elevKm - 0.65) / 1.15);
-        let r = Math.min(1, baseC[0] * shade);
-        let g = Math.min(1, baseC[1] * shade);
-        let b = Math.min(1, baseC[2] * shade);
-
-        if (dt2Grid) {
-          const dt2 = sampleGrid(dt2Grid, i / (nx - 1), vNorm);
-          if (dt2 < -0.9) {
-            const cool = Math.min(0.60, (-dt2 - 0.9) / 4.8);
-            r = r * (1 - cool) + 0.16 * cool;
-            g = g * (1 - cool) + 0.42 * cool;
-            b = b * (1 - cool) + 0.72 * cool;
+  function updateColdPoolOverlay(f) {
+    if (!showEnv || !f || !f.dt2_s) {
+      coldPoolMesh.visible = false;
+      return;
+    }
+    const cw = cpCanvas.width, ch = cpCanvas.height;
+    const img = cpCtx.createImageData(cw, ch);
+    const d = img.data;
+    const dt2G = f.dt2_s;
+    let hasCold = false;
+    for (let py = 0; py < ch; py++) {
+      // Canvas py=0 is North (vNorm = 1.0 in dt2_s row ordering)
+      const vNorm = 1.0 - py / (ch - 1);
+      for (let px = 0; px < cw; px++) {
+        const uNorm = px / (cw - 1);
+        const dt2 = sampleGrid(dt2G, uNorm, vNorm);
+        const idx4 = (py * cw + px) * 4;
+        if (dt2 <= -1.0) {
+          hasCold = true;
+          // Crisp cyan-blue contour lines at -1.5 C (gust front edge) and -3.0 C (deep cold dome)
+          const isEdge15 = Math.abs(dt2 + 1.5) < 0.14;
+          const isEdge30 = Math.abs(dt2 + 3.0) < 0.18;
+          if (isEdge30) {
+            d[idx4] = 56; d[idx4 + 1] = 189; d[idx4 + 2] = 248; d[idx4 + 3] = 225; // bright icy cyan ring
+          } else if (isEdge15) {
+            d[idx4] = 2; d[idx4 + 1] = 132; d[idx4 + 2] = 199; d[idx4 + 3] = 205;  // crisp cobalt gust front
+          } else {
+            const strength = Math.min(1, (-dt2 - 1.0) / 4.2);
+            d[idx4] = 14;
+            d[idx4 + 1] = Math.round(138 - 44 * strength);
+            d[idx4 + 2] = Math.round(225 - 25 * strength);
+            d[idx4 + 3] = Math.round(40 + 110 * strength);
           }
+        } else {
+          d[idx4 + 3] = 0;
         }
-        if (rainGrid) {
-          const rn = sampleGrid(rainGrid, i / (nx - 1), vNorm);
-          if (rn > 3.0) {
-            const wet = Math.min(0.30, (rn - 3.0) / 50.0);
-            r *= (1 - wet); g *= (1 - wet); b *= (1 - wet * 0.55);
-          }
-        }
-        colors[idx * 3] = r; colors[idx * 3 + 1] = g; colors[idx * 3 + 2] = b;
       }
     }
-    terrGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    terrGeo.computeVertexNormals();
-    pos.needsUpdate = true;
+    cpCtx.putImageData(img, 0, 0);
+    cpTex.needsUpdate = true;
+    coldPoolMesh.visible = hasCold;
+  }
+
+  let lastTerrHgtMode = null;
+  function updateWrfTerrainMesh(f = null) {
+    const hgtMode = wrfScenario === "flatcaldera" ? "flatcaldera" : "ctrl";
+    const isNoFac = wrfScenario === "nofactory" || wrfScenario === "nofactory_diurnal";
+
+    if (hasHiResTex) {
+      const targetMap = (isNoFac && texTerrNoFac) ? texTerrNoFac : texTerrCtrl;
+      if (terrMat.map !== targetMap) {
+        terrMat.map = targetMap;
+        terrMat.needsUpdate = true;
+      }
+    }
+
+    if (lastTerrHgtMode !== hgtMode || !hasHiResTex) {
+      lastTerrHgtMode = hgtMode;
+      const pos = terrGeo.attributes.position;
+      const cpPos = coldPoolGeo.attributes.position;
+      const hArr = hgtMode === "flatcaldera" ? hgt_flat : hgt_ctrl;
+      const colors = hasHiResTex ? null : new Float32Array(pos.count * 3);
+
+      for (let j = 0; j < ny; j++) {
+        const row = ny - 1 - j;
+        for (let i = 0; i < nx; i++) {
+          const idx = j * nx + i;
+          const elevKm = hArr[row][i] / 1000.0;
+          const yVal = Math.max(0, (elevKm - WRF_Z0_KM) * WRF_Z_EXAG);
+          pos.setY(idx, yVal);
+          cpPos.setY(idx, yVal);
+          if (colors) {
+            let luCode = lu[row][i];
+            if (isNoFac && luCode === 13) luCode = 12;
+            const baseC = LU_COLORS[luCode] || [0.36, 0.44, 0.34];
+            const shade = 0.80 + 0.30 * Math.min(1, (elevKm - 0.65) / 1.15);
+            colors[idx * 3] = Math.min(1, baseC[0] * shade);
+            colors[idx * 3 + 1] = Math.min(1, baseC[1] * shade);
+            colors[idx * 3 + 2] = Math.min(1, baseC[2] * shade);
+          }
+        }
+      }
+      if (colors) terrGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      terrGeo.computeVertexNormals();
+      pos.needsUpdate = true;
+      cpPos.needsUpdate = true;
+    }
+
+    updateColdPoolOverlay(f);
   }
 
   // BIG Indonesia Admin Boundaries (Kecamatan & Kabupaten) + Curated POIs draped onto 3D terrain!
@@ -943,8 +1091,8 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   );
   wrfGroup.add(wrfTrackFutureLine);
 
-  // PAINTERLY SOFT VOLUMETRIC 3D STORM CLOUDS (Points with soft ragged cloud texture — zero hard spheres!)
-  const MAX_CLD = 420, MAX_RN = 260;
+  // PAINTERLY SOFT VOLUMETRIC 3D STORM CLOUDS (bright sunlit tops + dark slate storm bellies!)
+  const MAX_CLD = 420, MAX_RN = 64;
   const wrfCldPos = new Float32Array(MAX_CLD * 3);
   const wrfCldCol = new Float32Array(MAX_CLD * 3);
   const wrfCldGeo = new THREE.BufferGeometry();
@@ -952,17 +1100,23 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   wrfCldGeo.setAttribute("color", new THREE.BufferAttribute(wrfCldCol, 3));
   const wrfCloudPts = new THREE.Points(
     wrfCldGeo,
-    new THREE.PointsMaterial({ map: puffTexA, size: 4.8, vertexColors: true, transparent: true, opacity: 0.52, depthWrite: false })
+    new THREE.PointsMaterial({ map: puffTexA, size: 6.2, vertexColors: true, transparent: true, opacity: 0.74, depthWrite: false })
   );
   wrfGroup.add(wrfCloudPts);
 
-  const rainCylGeo = new THREE.CylinderGeometry(0.04, 0.04, 1.0, 4);
-  const wrfRainMesh = new THREE.InstancedMesh(
-    rainCylGeo,
-    new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.26, depthWrite: false }),
-    MAX_RN
-  );
-  wrfGroup.add(wrfRainMesh);
+  // Soft wispy falling rain-curtain sprites (replaces rigid vertical cylinder bars!)
+  const wrfRainGroup = new THREE.Group();
+  const wrfRainSprites = [];
+  for (let i = 0; i < MAX_RN; i++) {
+    const spr = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: rainCurtainTex, color: 0xdbeafe, transparent: true, opacity: 0.46, depthWrite: false })
+    );
+    spr.visible = false;
+    spr.userData = { baseY: 0, phase: Math.random() * Math.PI * 2 };
+    wrfRainGroup.add(spr);
+    wrfRainSprites.push(spr);
+  }
+  wrfGroup.add(wrfRainGroup);
 
   // WRF ambient & inflow wind streaks
   const N_WRF_PART = 1400;
@@ -1058,16 +1212,22 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   cm1CldGeo.setAttribute("color", new THREE.BufferAttribute(cm1CldCol, 3));
   const cm1CloudPts = new THREE.Points(
     cm1CldGeo,
-    new THREE.PointsMaterial({ map: puffTexB, size: 4.4, vertexColors: true, transparent: true, opacity: 0.54, depthWrite: false })
+    new THREE.PointsMaterial({ map: puffTexB, size: 5.4, vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false })
   );
   cm1Group.add(cm1CloudPts);
 
-  const cm1RainMesh = new THREE.InstancedMesh(
-    rainCylGeo,
-    new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.24, depthWrite: false }),
-    MAX_RN
-  );
-  cm1Group.add(cm1RainMesh);
+  const cm1RainGroup = new THREE.Group();
+  const cm1RainSprites = [];
+  for (let i = 0; i < MAX_RN; i++) {
+    const spr = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: rainCurtainTex, color: 0xdbeafe, transparent: true, opacity: 0.42, depthWrite: false })
+    );
+    spr.visible = false;
+    spr.userData = { baseY: 0, phase: Math.random() * Math.PI * 2 };
+    cm1RainGroup.add(spr);
+    cm1RainSprites.push(spr);
+  }
+  cm1Group.add(cm1RainGroup);
 
   const N_CM1_PART = 1500;
   const cm1PartPos = new Float32Array(N_CM1_PART * 3);
@@ -1107,9 +1267,9 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     skyColor.copy(clearSky).lerp(stormSky, d);
     scene.background.copy(skyColor);
     scene.fog.color.copy(skyColor);
-    scene.fog.density = 0.0055 + 0.0075 * d; // Hills veil in misty grey rain-haze as storm deepens!
-    sunLight.intensity = 1.45 - 0.55 * d;
-    hemiLight.intensity = 1.05 - 0.18 * d;
+    scene.fog.density = 0.0028 + 0.0038 * d; // Gentle atmospheric depth without washing out 10 m terrain or storm clouds
+    sunLight.intensity = 1.55 - 0.35 * d;
+    hemiLight.intensity = 1.12 - 0.14 * d;
   }
 
   // =========================================================================
@@ -1132,8 +1292,8 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
       svg.append("line").attr("x1", m.l).attr("x2", w - m.r).attr("y1", y(refVal)).attr("y2", y(refVal))
         .attr("stroke", "#a2431a").attr("stroke-dasharray", "3,2").attr("opacity", 0.7);
       if (refLabel) {
-        svg.append("text").attr("x", w - m.r - 2).attr("y", y(refVal) - 3)
-          .attr("text-anchor", "end").attr("font-size", 8.5).attr("fill", "#a2431a").text(refLabel);
+        svg.append("text").attr("x", m.l + 4).attr("y", y(refVal) - 3)
+          .attr("text-anchor", "start").attr("font-size", 8.5).attr("font-weight", 650).attr("fill", "#a2431a").text(refLabel);
       }
     }
 
@@ -1299,9 +1459,9 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     selScenario.innerHTML = "";
     if (mode === "wrf") {
       const names = {
-        ctrl: "Real World · Volcanoes + Factories",
-        nofactory: "What If? Factories Replaced by Rice Paddies",
-        nofactory_diurnal: "What If? Full-Day Rice Paddies (No Factories)",
+        ctrl: "Real World · Volcanoes + Urban Belt",
+        nofactory: "What If? Urban & Factories Replaced by Rice Paddies",
+        nofactory_diurnal: "What If? Full-Day Rice Paddies (No Urban Belt)",
         flatcaldera: "What If? Volcanoes Flattened by 50%",
       };
       for (const k of Object.keys(wrfCubeData.scenarios)) {
@@ -1314,16 +1474,16 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
       frameIdx = Math.min(frameIdx, wrfCubeData.times.length - 1);
       rngTime.value = frameIdx;
 
-      legendCard.innerHTML = `
+      legendCard.querySelector("#leg-body").innerHTML = `
         <h4>Evolving Storm &amp; Atmosphere</h4>
         <div class="leg-row"><span class="sw cone-sw" style="border-top-color:#3d4754;"></span>Billowing Funnel (Pale Mist → Charcoal)</div>
         <div class="leg-row"><span class="sw" style="background:#26292e;"></span>Airborne Roofing Debris (Seng) &amp; Mist Skirt</div>
-        <div class="leg-row"><span class="sw" style="background:#cbd5e1;"></span>3D Storm Clouds &amp; Rain Curtains</div>
-        <div class="leg-row"><span class="sw" style="background:#296bb8;"></span>Rain-Cooled Cold Pool on Ground (ΔT &le; −1 °C)</div>
+        <div class="leg-row"><span class="sw" style="background:#cbd5e1;border:1px solid #64748b;"></span>3D Storm Clouds &amp; Wispy Rain Curtains</div>
+        <div class="leg-row"><span class="sw" style="background:rgba(14,165,233,0.45);border:1.5px solid #0284c7;"></span>Rain-Cooled Cold Pool &amp; Gust Front (ΔT &le; −1.5 °C)</div>
         <div class="leg-row"><span class="sw ring-sw" style="border-color:#a2431a;"></span>Touchdown Core &amp; Storm Path</div>
         <hr class="leg-divider" />
         <h4>Ground, Land Cover &amp; BIG Borders</h4>
-        <div class="leg-row"><span class="sw" style="background:#ad473b;"></span>Hot Metal-Roof Factory Belt</div>
+        <div class="leg-row"><span class="sw" style="background:#ad473b;"></span>Built-Up Urban &amp; Industrial Area</div>
         <div class="leg-row"><span class="sw" style="background:#8a9e52;"></span>Cool Flooded Rice Paddies (Sawah)</div>
         <div class="leg-row"><span class="sw" style="background:#2b5c38;"></span>Volcanic Mountain Forest</div>
         <div class="leg-row"><span class="sw" style="background:#f59e0b;height:3px;"></span>Kabupaten / Kota Border (BIG)</div>
@@ -1344,7 +1504,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
       frameIdx = Math.min(frameIdx, cm1CubeData.times_min.length - 1);
       rngTime.value = frameIdx;
 
-      legendCard.innerHTML = `
+      legendCard.querySelector("#leg-body").innerHTML = `
         <h4>25 m Vortex Core Environment</h4>
         <div class="leg-row"><span class="sw cone-sw" style="border-top-color:#3d4754;"></span>Ragged Charcoal Funnel &amp; Mist Skirt</div>
         <div class="leg-row"><span class="sw" style="background:#26292e;"></span>Orbiting Roofing Debris Halo</div>
@@ -1408,18 +1568,18 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         wrfTrackFutureLine.visible = false;
       }
 
-      // Painterly 3D storm clouds (dark slate bellies under heavy deck, pale grey upper anvil)
+      // Painterly 3D storm clouds (high-contrast sunlit white anvil tops over deep charcoal-slate bases!)
       const clds = f.clouds || [];
       const nC = Math.min(clds.length, MAX_CLD);
       for (let i = 0; i < MAX_CLD; i++) {
         if (i < nC) {
           const [cx, cy, czKm] = clds[i];
           wrfCldPos[i * 3]     = cx;
-          wrfCldPos[i * 3 + 1] = Math.max(0.8, (czKm - WRF_Z0_KM) * WRF_Z_EXAG);
+          wrfCldPos[i * 3 + 1] = Math.max(0.95, (czKm - WRF_Z0_KM) * WRF_Z_EXAG);
           wrfCldPos[i * 3 + 2] = -cy;
-          // Low cloud bellies are heavy dark slate (matching video), upper cloud tops lighter grey!
-          const tone = 0.28 + 0.56 * Math.min(1, (czKm - 1.4) / 4.8);
-          wrfCldCol[i * 3] = tone * 0.94; wrfCldCol[i * 3 + 1] = tone * 0.96; wrfCldCol[i * 3 + 2] = tone;
+          const hFrac = Math.max(0, Math.min(1, (czKm - 1.4) / 4.4));
+          const tone = 0.24 + 0.72 * hFrac; // Deep dark storm base (0.24) up to sunlit cream-white anvil (0.96)!
+          wrfCldCol[i * 3] = tone * 0.96; wrfCldCol[i * 3 + 1] = tone * 0.97; wrfCldCol[i * 3 + 2] = Math.min(1, tone * 1.01);
         } else {
           wrfCldPos[i * 3 + 1] = -999;
         }
@@ -1428,18 +1588,25 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
       wrfCldGeo.attributes.color.needsUpdate = true;
       wrfCloudPts.visible = showClouds;
 
+      // Wispy slanted rain-curtain sheets hanging gently from cloud base to valley floor (no rigid vertical bars!)
       const rns = f.rain_3d || [];
-      const nR = Math.min(rns.length, MAX_RN);
-      wrfRainMesh.count = nR;
-      for (let i = 0; i < nR; i++) {
+      const stepR = Math.max(1, Math.ceil(rns.length / MAX_RN));
+      let rCount = 0;
+      for (let i = 0; i < rns.length && rCount < MAX_RN; i += stepR) {
         const [rx, ry, rzKm, qrv] = rns[i];
-        dummy.position.set(rx, Math.max(0.3, (rzKm - WRF_Z0_KM) * WRF_Z_EXAG), -ry);
-        dummy.scale.set(1.8 + Math.min(2.2, qrv * 0.5), 1.45, 1.8 + Math.min(2.2, qrv * 0.5));
-        dummy.updateMatrix();
-        wrfRainMesh.setMatrixAt(i, dummy.matrix);
+        const spr = wrfRainSprites[rCount++];
+        const yTerr = sampleTerrainY(rx, ry, wrfScenario);
+        const yTop = Math.max(yTerr + 1.2, (rzKm - WRF_Z0_KM) * WRF_Z_EXAG);
+        const hShaft = Math.max(1.4, Math.min(3.4, yTop - yTerr + 0.6));
+        const baseY = yTerr + hShaft * 0.48;
+        spr.position.set(rx, baseY, -ry);
+        spr.scale.set(1.1 + Math.min(1.5, qrv * 0.35), hShaft, 1);
+        spr.material.opacity = Math.min(0.62, 0.24 + qrv * 0.10);
+        spr.userData.baseY = baseY;
+        spr.visible = showClouds;
       }
-      wrfRainMesh.instanceMatrix.needsUpdate = true;
-      wrfRainMesh.visible = showClouds;
+      for (let i = rCount; i < MAX_RN; i++) wrfRainSprites[i].visible = false;
+      wrfRainGroup.visible = showClouds;
 
       wrfPartPts.visible = showParticles;
       rebuildAdminLayer(wrfScenario);
@@ -1452,7 +1619,12 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
       aside.querySelector("#as-sub").textContent = selScenario.options[selScenario.selectedIndex]?.textContent || wrfScenario;
       efEl.className = `ef-status ${lc.stageIdx === 2 ? "ef1" : lc.stageIdx === 1 ? "ef0" : ""}`;
       efEl.innerHTML = `<span class="ef-dot"></span><span>${lc.stageName}</span>`;
-      envEl.innerHTML = `<span>Clouds: <b>${Math.round(cldFrac * 100)}%</b></span><span>Rain: <b>${(f.rain_max ?? 0).toFixed(0)} mm/h</b></span><span>Cold Pool: <b>${(f.dt2_min ?? 0).toFixed(1)} °C</b></span>`;
+      let cpMinVal = f.dt2_min ?? 0;
+      if (f.dt2_s) {
+        const flat = f.dt2_s.flat().sort((a, b) => a - b);
+        cpMinVal = flat[Math.min(flat.length - 1, Math.floor(flat.length * 0.05))];
+      }
+      envEl.innerHTML = `<span>Clouds: <b>${Math.round(cldFrac * 100)}%</b></span><span>Rain: <b>${(f.rain_max ?? 0).toFixed(0)} mm/h</b></span><span>Cold Pool (p5): <b>${cpMinVal.toFixed(1)} °C</b></span>`;
 
       aside.querySelector("#as-nums").innerHTML = `
         <div class="num"><div class="v hot">${kmh}<small>km/h</small></div><div class="k">Fastest low-level wind (${f.vk0_max.toFixed(1)} m/s)</div></div>
@@ -1528,17 +1700,20 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
       cm1CloudPts.visible = showClouds;
 
       const rns = f.rain_3d || [];
-      const nR = Math.min(rns.length, MAX_RN);
-      cm1RainMesh.count = nR;
-      for (let i = 0; i < nR; i++) {
+      const stepR = Math.max(1, Math.ceil(rns.length / MAX_RN));
+      let rCount = 0;
+      for (let i = 0; i < rns.length && rCount < MAX_RN; i += stepR) {
         const [rx, ry, rz, qrv] = rns[i];
-        dummy.position.set(rx * CM1_XY, rz * CM1_Z, -ry * CM1_XY);
-        dummy.scale.set(1.3 + Math.min(1.8, qrv * 0.25), 1.5, 1.3 + Math.min(1.8, qrv * 0.25));
-        dummy.updateMatrix();
-        cm1RainMesh.setMatrixAt(i, dummy.matrix);
+        const spr = cm1RainSprites[rCount++];
+        const baseY = Math.max(1.0, rz * CM1_Z * 0.72);
+        spr.position.set(rx * CM1_XY, baseY, -ry * CM1_XY);
+        spr.scale.set(1.1 + Math.min(1.4, qrv * 0.25), Math.max(1.8, rz * CM1_Z * 0.9), 1);
+        spr.material.opacity = Math.min(0.55, 0.22 + qrv * 0.08);
+        spr.userData.baseY = baseY;
+        spr.visible = showClouds;
       }
-      cm1RainMesh.instanceMatrix.needsUpdate = true;
-      cm1RainMesh.visible = showClouds;
+      for (let i = rCount; i < MAX_RN; i++) cm1RainSprites[i].visible = false;
+      cm1RainGroup.visible = showClouds;
 
       cm1PartPts.visible = showParticles;
       cm1Cage.visible = showCubeFrame;

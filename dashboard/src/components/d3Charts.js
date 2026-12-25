@@ -57,7 +57,7 @@ export function createTornadoRecipeVisual() {
       name: "4. Local ground trap (Bowl + Roofs)",
       plain: "Volcanic slopes + hot corrugated metal",
       ok: 15,  okLbl: "Flat open plains",
-      rk: 100, rkLbl: "1,818 m volcanic rim + hot factory belt",
+      rk: 100, rkLbl: "1,818 m volcanic rim + warm urban/factory belt",
       status: "The Local Driver",
       note: "Where upper-level wind shear was missing, Mt. Manglayang and Mt. Geulis funneled colliding mountain winds right onto Rancaekek's sun-heated factories.",
     },
@@ -132,7 +132,7 @@ export function createVolcanicBowlSection(terrainData) {
     </div>
     <div class="seg" role="group" aria-label="Landscape experiment">
       <button data-sc="real" aria-pressed="true">Real Landscape</button>
-      <button data-sc="nofactory" aria-pressed="false">Remove Factories</button>
+      <button data-sc="nofactory" aria-pressed="false">Remove Urban Belt</button>
       <button data-sc="flat" aria-pressed="false">Flatten Volcanoes (−50%)</button>
     </div>
   `;
@@ -263,7 +263,7 @@ export function createVolcanicBowlSection(terrainData) {
       .text(scen === "flat" ? "Mt. Manglayang (halved)" : "Mt. Manglayang (1,818 m)");
     svg.append("text").attr("x", x(10.8)).attr("y", y(625)).attr("text-anchor", "middle")
       .attr("font-size", 10.5).attr("font-weight", 700).attr("fill", heatStrong ? HOT : GREEN)
-      .text(heatStrong ? "Rancaekek Factory Belt (675 m)" : "Flooded Sawah Replacement (675 m)");
+      .text(heatStrong ? "Rancaekek Urban & Factory Belt (675 m)" : "Flooded Sawah Replacement (675 m)");
     svg.append("text").attr("x", x(16.8)).attr("y", y(625)).attr("text-anchor", "middle")
       .attr("font-size", 10).attr("fill", GREEN)
       .text("Irrigated Rice Paddies (Sawah)");
@@ -949,7 +949,7 @@ export function createInstitutionComparison() {
       alignment: "Aligned with model",
       alignClass: "match",
       claim: "Land conversion from green areas to concrete and industrial metal roofs in Rancaekek raised afternoon surface heat, helping fuel the severe rotating storm.",
-      finding: "The counterfactual runs directly support this mechanism. Replacing the red factory belt with cool flooded rice paddies lowers low-level heat, reduces peak 25 m spin by 55%, drops peak winds from 136 to 112 km/h, and removes all 20 severe swath squares. These runs add one extra requirement: surrounding volcanic terrain was still needed to create the initial spin.",
+      finding: "The counterfactual runs directly support this mechanism. Replacing the built-up urban and factory footprint with cool flooded rice paddies lowers low-level heat, reduces peak 25 m spin by 55%, drops peak winds from 136 to 112 km/h, and removes all 20 severe swath squares. These runs add one extra requirement: surrounding volcanic terrain was still needed to create the initial spin.",
       source: "Detik / CNBC Indonesia (Feb 2024)",
       url: "",
     },

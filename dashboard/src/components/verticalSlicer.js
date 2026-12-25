@@ -193,9 +193,9 @@ export function createVerticalCrossSection(sliceData) {
     scenSeg.innerHTML = "";
     const opts = mode === "valley"
       ? [
-          ["ctrl", "Real World (Factories)"],
-          ["nofactory", "No Factories (Rice Paddies)"],
-          ...(valley.scenarios.nofactory_diurnal ? [["nofactory_diurnal", "Full-Day No Factories"]] : []),
+          ["ctrl", "Real World (Urban & Factories)"],
+          ["nofactory", "No Urban Belt (Rice Paddies)"],
+          ...(valley.scenarios.nofactory_diurnal ? [["nofactory_diurnal", "Full-Day Rice Paddies"]] : []),
         ]
       : [
           ["ctrl", "Real World (Urban Heat)"],
@@ -416,7 +416,7 @@ export function createVerticalCrossSection(sliceData) {
       valley.landmarks.forEach((lm, idx) => {
         const lx = xSc(lm.x_km);
         const ly = ySc(lm.h_m / 1000.0);
-        const label = (idx === 1 && scenario !== "ctrl") ? "Former Factory Belt (Rice Paddies)" : lm.name;
+        const label = (idx === 1 && scenario !== "ctrl") ? "Former Urban & Factory Belt (Rice Paddies)" : lm.name;
         const anchor = idx === 0 ? "start" : idx === 2 ? "end" : "middle";
         const yOff = idx === 0 ? -10 : 14;
         svgEl.append("circle").attr("cx", lx).attr("cy", ly).attr("r", 3.2)

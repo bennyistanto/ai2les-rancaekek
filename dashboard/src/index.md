@@ -25,6 +25,10 @@ const cm1CubeData = await FileAttachment("data/cm1_25m_cube.json").json();
 const timelines   = await FileAttachment("data/timelines.json").json();
 const sliceData   = await FileAttachment("data/vertical_slices.json").json();
 const adminData   = await FileAttachment("data/admin_boundaries.json").json();
+const terrainTexUrls = {
+  ctrl:      await FileAttachment("data/terrain_ctrl.jpg").url(),
+  nofactory: await FileAttachment("data/terrain_nofactory.jpg").url(),
+};
 
 const plateUrls = {
   sar:      await FileAttachment("figures/15_sentinel1_sar_damage_les_overlay.png").url(),
@@ -49,8 +53,8 @@ const plateUrls = {
   <div class="info-head"><strong>What-If Experiments (Counterfactuals)</strong><button type="button" class="info-close" popovertarget="info-scenario" popovertargetaction="hide">×</button></div>
   <p>In real life, you cannot remove factories or lower mountains to see what changes. Inside a physics model, I can alter <em>one single surface feature</em> while keeping the weather identical:</p>
   <ul>
-    <li><strong>Real World:</strong> Actual volcanoes plus Rancaekek's corrugated metal factory belt.</li>
-    <li><strong>Remove Factories:</strong> Replaces urban metal roofs with cool, flooded rice paddies (<em>sawah</em>).</li>
+    <li><strong>Real World:</strong> Actual volcanoes plus East Bandung's built-up urban and industrial footprint (dense housing, asphalt, and Rancaekek's corrugated metal textile factories).</li>
+    <li><strong>Remove Urban / Factories:</strong> Replaces the built-up valley footprint with cool, flooded rice paddies (<em>sawah</em>).</li>
     <li><strong>Flatten Volcanoes (−50%):</strong> Cuts the surrounding mountain ridges in half.</li>
   </ul>
 </div>
@@ -144,7 +148,7 @@ const plateUrls = {
 <div id="sec-cube"></div>
 
 ```js
-const explorer = createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, adminData);
+const explorer = createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, adminData, terrainTexUrls);
 invalidation.then(() => explorer.dispose && explorer.dispose());
 display(explorer);
 ```
@@ -165,7 +169,7 @@ display(explorer);
       <h3>How to read this comparison</h3>
       <p>The grey bars show what a classic mid-latitude rotating windstorm (such as in the US Plains) relies on. The coloured bars show what actually existed over Rancaekek at 15:00 WIB on 21 February 2024.</p>
       <div class="reading-box">
-        <strong>Notice the flip:</strong> Both large-scale spinning ingredients (rows 1 and 2) were nearly absent. Instead, a clear morning packed the humid valley floor with storm energy (row 3), while Bandung's volcanic ring and metal-roof factories generated the missing spin close to the ground (row 4).
+        <strong>Notice the flip:</strong> Both large-scale spinning ingredients (rows 1 and 2) were nearly absent. Instead, a clear morning packed the humid valley floor with storm energy (row 3), while Bandung's volcanic ring and warm built-up urban and factory roofs generated the missing spin close to the ground (row 4).
       </div>
       <div class="verdict-pill">
         <strong>Key takeaway:</strong> Standard severe-weather alert indices built for mid-latitudes rated this afternoon as ordinary, because the real trigger sat inside the local terrain rather than high in the upper atmosphere.
@@ -177,7 +181,7 @@ display(explorer);
 <!-- CHAPTER 2 -->
 <section id="sec-bowl">
   <div class="chap-num">Section 2 · Geography Set the Trap</div>
-  <h2>Inside Bandung's volcanic bowl: where mountain winds meet factory roofs</h2>
+  <h2>Inside Bandung's volcanic bowl: where mountain winds meet urban and factory roofs</h2>
   <p class="chap-lead">
     Rancaekek sits on a flat 675-meter valley floor ringed by steep volcanoes, including 1,818 m Mt. Manglayang just 8 km to the north.
     Use the buttons below to inspect the real 30-meter satellite topography and compare the two what-if experiments.
@@ -186,11 +190,11 @@ display(explorer);
     <div>${createVolcanicBowlSection(terrainData)}</div>
     <div class="blk-side">
       <h3>Two contrasting surfaces, side by side</h3>
-      <p>Satellite land-cover maps (10 m ESA WorldCover) show a sharp thermal edge along Jalan Raya Rancaekek: large corrugated-metal textile factories (<strong>red</strong>) sitting right beside cool, flooded rice paddies (<strong>olive green</strong>).</p>
+      <p>Satellite land-cover maps (10 m ESA WorldCover) show a sharp thermal edge across East Bandung: dense built-up urban areas (housing, roads, and large metal-roofed textile factories along Jalan Raya Rancaekek, in <strong>red</strong>) sitting directly beside cool, flooded rice paddies (<strong>olive green</strong>).</p>
       <div class="reading-box">
-        <strong>Try switching the surface:</strong> Click <b>Remove Factories</b> to turn the red industrial belt into cool rice paddies, or click <b>Flatten Volcanoes (−50%)</b> to lower Mt. Manglayang by half and watch how the airflow changes.
+        <strong>Try switching the surface:</strong> Click <b>Remove Urban Belt</b> to turn the built-up red footprint into cool rice paddies, or click <b>Flatten Volcanoes (−50%)</b> to lower Mt. Manglayang by half and watch how the airflow changes.
       </div>
-      <p>Because the mountains funnel cool downslope air directly onto that warm industrial strip, the wind already begins twisting near the ground before the thunderstorm arrives.</p>
+      <p>Because the mountains funnel cool downslope air directly onto that warm built-up corridor, the wind already begins twisting near the ground before the thunderstorm arrives.</p>
     </div>
   </div>
 
@@ -291,7 +295,7 @@ display(explorer);
     <div>${createDiurnalNoFactoryChart(timelines)}</div>
     <div class="blk-side">
       <h3>What changes across a full 6.5-hour day?</h3>
-      <p>The earlier 111 m factory test only ran for 70 minutes right around the storm. To test the full morning-to-afternoon heating cycle, I re-ran the real-terrain 1 km valley model from <strong>10:00 to 16:30 WIB</strong> with East Bandung's metal-roof industrial belt converted back to flooded rice paddies.</p>
+      <p>The earlier 111 m urban-removal test only ran for 70 minutes right around the storm. To test the full morning-to-afternoon heating cycle, I re-ran the real-terrain 1 km valley model from <strong>10:00 to 16:30 WIB</strong> with East Bandung's built-up urban and industrial footprint converted back to flooded rice paddies.</p>
       <div class="reading-box">
         <strong>Evaporation replaces dry roof heat:</strong> Over a full sunny morning, wet rice paddies channel solar energy into evaporation rather than hot dry thermals, weakening the afternoon storm's peak vertical updraft by <strong>−17%</strong> (30.9 → 25.6 m/s) and cutting peak basin rain by <strong>−35%</strong> (13.7 → 9.0 mm/h).
       </div>
