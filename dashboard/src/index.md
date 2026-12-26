@@ -37,6 +37,8 @@ const plateUrls = {
   swaths:   await FileAttachment("figures/13_causal_counterfactual_swaths.png").url(),
   funnel25: await FileAttachment("figures/19_cm1_25m_ef1_multivortex_funnel.png").url(),
   funnel50: await FileAttachment("figures/17_cm1_50m_vortex_core_dissection.png").url(),
+  obsguide: await FileAttachment("figures/22_obs_guided_vs_freerunning_kahatex.png").url(),
+  d06_37m:  await FileAttachment("figures/20_wrf_d06_37m_realterrain_vortex.png").url(),
 };
 ```
 
@@ -438,7 +440,7 @@ document.querySelectorAll("#scenario-sync-bar .ss-pill").forEach(btn => {
   <div class="chap-num">Section 6 · Verification From Space</div>
   <h2>Checking the model against satellites and radar</h2>
   <p class="chap-lead">
-    A simulation is only useful if it matches real observations. Step through the six plates below (from 10-meter European space radar to 3D funnel slices) to see how independent measurements line up with this reconstruction.
+    A simulation is only useful if it matches real observations. Step through the eight plates below (from 10-meter European space radar and Himawari-9 cloud tops to 37 m and 25 m funnel slices) to see how independent measurements line up with this reconstruction.
   </p>
   ${createForensicAtlas(plateUrls)}
 </section>

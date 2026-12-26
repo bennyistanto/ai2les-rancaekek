@@ -968,6 +968,22 @@ export function createForensicAtlas(urls = {}) {
       what: "Vertical slices through the 50 m CM1 model compare the tall, coherent Urban funnel (left) against the shorter, rapidly fading Cool-Sawah funnel (right).",
       why: "Shallow 0 to 3 km buoyancy did not just raise peak winds; it kept the rotating column intact 7.4× longer after initial forcing stopped.",
     },
+    {
+      id: "obsguide",
+      tab: "7 · Obs-Guided vs. Free-Running",
+      img: urls.obsguide || "./figures/22_obs_guided_vs_freerunning_kahatex.png",
+      title: "Obs-Guided 111 m WRF-LES Locks Within 0.88 km of PT. Kahatex",
+      what: "Compares the unassisted ERA5 baseline (top left, core shifted 3 to 7 km west under 700 hPa SE → NW flow) against the Obs-Guided 111 m WRF-LES reconstruction (top right), where restoring pre-15:30 WIB clear-sky valley warmth and observed NW → SE steering aligns the clockwise vortex directly along ITB's yellow swath.",
+      why: "Removing those two pre-storm biases closes the spatial offset by ~75%, boosts corridor clockwise spin by +70% (0.0879 s⁻¹) and updrafts to 37.8 m/s, and walks the mature core directly past PT. Gistex and PT. Kahatex.",
+    },
+    {
+      id: "d06_37m",
+      tab: "8 · 37 m Real-Terrain Zoom",
+      img: urls.d06_37m || "./figures/20_wrf_d06_37m_realterrain_vortex.png",
+      title: "6th-Nest 37 m Real-Terrain WRF-LES Sharpens Core Spin (+42%)",
+      what: "Zooming one more 3:1 real-terrain nest inside the 111 m Bandung Basin LES (d06, 37 m grid spacing over 30 m Copernicus elevation and 10 m WorldCover) sharpens near-surface spin to 0.1912 s⁻¹ and dynamic core suction to −0.88 hPa.",
+      why: "Bridges the gap between the 111 m whole-valley simulation and the 25 m storm-locked CM1 vortex core inside full real topography.",
+    },
   ];
 
   let idx = 0;
