@@ -1757,3 +1757,59 @@ details summary {
     width: 100%;
   }
 }
+
+/* Full-screen Lightbox Zoom for Forensic Atlas Plates */
+.atlas-zoom-hint {
+  font-size: 0.75rem;
+  color: var(--ink-3);
+  text-align: center;
+  margin-top: 0.35rem;
+}
+.atlas-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(11, 11, 11, 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  backdrop-filter: blur(4px);
+}
+.atlas-lb-inner {
+  max-width: min(96vw, 1440px);
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+}
+.atlas-lb-inner img {
+  max-width: 100%;
+  max-height: 82vh;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+}
+.atlas-lb-inner p {
+  color: #f3f2ed;
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 0;
+  text-align: center;
+}
+.atlas-lb-close {
+  align-self: flex-end;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  cursor: pointer;
+}
+.atlas-lb-close:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
