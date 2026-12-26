@@ -2,10 +2,6 @@
 
 This section will explain on how to install the Weather Research and Forecasting ([WRF](https://www.mmm.ucar.edu/models/wrf)) Model inside Windows Subsystem for Linux (WSL) 2. This step-by-step guide was tested using Windows 11 with WSL2 - Debian 12 (Bookworm) enabled running on ThinkStation P720, and updated with compatibility notes for Debian 13 (Trixie), GCC 12–14+, and WRF v4.4–v4.6+.
 
---<br>
-Benny Istanto, Climate Geographer<br>
-GOST/DECSC/DECDG, The World Bank<br>
-
 ## Index
 * [1. Working Directory & WSL2 Pre-Flight Setup](#1-working-directory--wsl2-pre-flight-setup)
 * [2. Software Requirement](#2-software-requirement)
