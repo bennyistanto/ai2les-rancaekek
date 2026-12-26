@@ -1606,6 +1606,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     }
     configureAxisSlidersForMode();
     renderFrame();
+    window.dispatchEvent(new CustomEvent("ai2les-scenario", { detail: { mode, scenario: mode === "wrf" ? wrfScenario : cm1Scenario } }));
   }
 
   function renderFrame() {
@@ -1869,6 +1870,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     if (mode === "wrf") wrfScenario = selScenario.value;
     else cm1Scenario = selScenario.value;
     renderFrame();
+    window.dispatchEvent(new CustomEvent("ai2les-scenario", { detail: { mode, scenario: mode === "wrf" ? wrfScenario : cm1Scenario } }));
   };
   topBar.querySelector("#chk-vort").onchange = e => { showVort = e.target.checked; renderFrame(); };
   topBar.querySelector("#chk-cld").onchange  = e => { showClouds = e.target.checked; renderFrame(); };

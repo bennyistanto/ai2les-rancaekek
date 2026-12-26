@@ -112,34 +112,48 @@ const plateUrls = {
   <strong>Experimental weekend project:</strong> This explorer was put together casually on weekends to study how local terrain, urban heat, and open weather models interact. Real weather is far more complex than any desktop simulation, so parts of this reconstruction are simplified and may not be 100% accurate. Please treat it as an open learning experiment rather than an official weather report or BMKG advisory.
 </div>
 
-<div class="answer-strip">
-  <div class="tile">
-    <div class="tile-kicker">Simulated Peak Wind</div>
+<div class="scenario-sync-bar" id="scenario-sync-bar">
+  <div class="ss-head">
+    <span class="ss-label">Active Scenario:</span>
+    <div class="ss-pills" role="group" aria-label="Switch active simulation scenario">
+      <button type="button" class="ss-pill" data-mode="wrf" data-scen="ctrl" aria-pressed="true">Real World · ERA5</button>
+      <button type="button" class="ss-pill" data-mode="wrf" data-scen="obs_guided" aria-pressed="false">Obs-Guided · PT. Kahatex</button>
+      <button type="button" class="ss-pill" data-mode="wrf" data-scen="nofactory" aria-pressed="false">What If: Rice Paddies</button>
+      <button type="button" class="ss-pill" data-mode="wrf" data-scen="flatcaldera" aria-pressed="false">What If: Flattened Volcanoes</button>
+      <button type="button" class="ss-pill" data-mode="cm1" data-scen="coolsawah" aria-pressed="false">25 m Core · Cool Sawah</button>
+    </div>
+  </div>
+  <p class="ss-note" id="ss-note">Switching scenarios updates the 4 simulated cards below, the 3D Explorer, the Volcanic Bowl profile, and the 2D Vertical Slicer together. Satellite cards (Himawari-9, Sentinel-1) show fixed observations, and comparison charts in Sections 3 to 7 plot all runs side by side.</p>
+</div>
+
+<div class="answer-strip" id="answer-strip">
+  <div class="tile" id="card-wind">
+    <div class="tile-kicker"><span class="tk-text">Simulated Peak Wind</span><span class="tk-badge sim">Real World</span></div>
     <div class="tile-val hot">136 km/h</div>
-    <div class="tile-lbl">Reaches the <b>EF0 to EF1 damage boundary</b> in the 25 m core model, strong enough to peel metal factory roofs. Without urban heat, peak wind drops to 112 km/h.</div>
+    <div class="tile-lbl">Reaches the <b>EF0 to EF1 damage boundary</b> in the 25 m core model (75 km/h in 111 m WRF-LES), strong enough to peel metal factory roofs.</div>
   </div>
-  <div class="tile">
-    <div class="tile-kicker">Simulated Ground Track</div>
+  <div class="tile" id="card-track">
+    <div class="tile-kicker"><span class="tk-text">Simulated Ground Track</span><span class="tk-badge sim">Real World</span></div>
     <div class="tile-val cyc">6.9 km</div>
-    <div class="tile-lbl">Mature touchdown path across East Bandung from <b>15:30 to 15:50 WIB</b> in the 111 m model (11.9 km including early mountain-slope descent), with a ~150 m funnel core.</div>
+    <div class="tile-lbl">Mature touchdown path across East Bandung from <b>15:30 to 15:50 WIB</b> in the free-running 111 m model (11.9 km including early slope descent), with a ~150 m funnel core.</div>
   </div>
   <div class="tile">
-    <div class="tile-kicker">Cloud-Top Plunge</div>
+    <div class="tile-kicker"><span class="tk-text">Cloud-Top Plunge</span><span class="tk-badge obs">Observed · Fixed</span></div>
     <div class="tile-val">−76.2 °C</div>
     <div class="tile-lbl">Himawari-9 satellite watched cloud tops cool <b>78.8 °C in 90 minutes</b>, towering roughly 15 km high (higher than commercial jet cruising altitude).</div>
   </div>
-  <div class="tile">
-    <div class="tile-kicker">Core Suction Drop</div>
+  <div class="tile" id="card-dp">
+    <div class="tile-kicker"><span class="tk-text">Core Suction Drop</span><span class="tk-badge sim">Real World</span></div>
     <div class="tile-val hot">−15.2 hPa</div>
-    <div class="tile-lbl">Air-pressure drop inside the 25 m core, roughly equal to shooting up <b>135 meters in an elevator in one second</b>, pulling roof panels upward.</div>
+    <div class="tile-lbl">Air-pressure drop inside the 25 m core (−0.50 hPa at 111 m), roughly equal to shooting up <b>135 meters in an elevator in one second</b>, pulling roof panels upward.</div>
   </div>
-  <div class="tile">
-    <div class="tile-kicker">Two Local Drivers</div>
+  <div class="tile" id="card-driver">
+    <div class="tile-kicker"><span class="tk-text">Two Local Drivers</span><span class="tk-badge sim">Real World</span></div>
     <div class="tile-val">Match + Fuel</div>
-    <div class="tile-lbl"><b>Volcanoes were the match</b> (required to start ground spin). <b>Hot factory roofs were the fuel</b> (boosting peak gusts and lasting 7.4× longer).</div>
+    <div class="tile-lbl"><b>Volcanoes were the match</b> (required to start ground spin). <b>Built-up urban heat was the fuel</b> (boosting peak gusts and lasting 7.4× longer).</div>
   </div>
   <div class="tile">
-    <div class="tile-kicker">Verified From Orbit</div>
+    <div class="tile-kicker"><span class="tk-text">Verified From Orbit</span><span class="tk-badge obs">Observed · Fixed</span></div>
     <div class="tile-val cyc">1 in 5 roofs</div>
     <div class="tile-lbl">Europe's 10 m Sentinel-1 radar passed 26 hours later and detected backscatter disruption across <b>21.6%</b> of Rancaekek's industrial pixels (26,290 cells).</div>
   </div>
@@ -161,6 +175,89 @@ const plateUrls = {
 const explorer = createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, adminData, terrainTexUrls);
 invalidation.then(() => explorer.dispose && explorer.dispose());
 display(explorer);
+
+// Dynamically sync the 4 simulated top cards and quick-switcher bar with the active 3D Explorer scenario
+const CARD_PROFILES = {
+  "wrf:ctrl": {
+    tag: "Real World · ERA5",
+    wind: { k: "Simulated Peak Wind", v: "136 km/h", cls: "hot", l: "Reaches the <b>EF0 to EF1 damage boundary</b> in the 25 m core model (75 km/h in 111 m free-running WRF-LES), strong enough to peel metal factory roofs." },
+    track: { k: "Simulated Ground Track", v: "6.9 km", cls: "cyc", l: "Mature touchdown path from <b>15:30 to 15:50 WIB</b> in the free-running 111 m model (drifts ESE → WNW 2 to 4 km west of PT. Kahatex under 700 hPa flow)." },
+    dp: { k: "Core Suction Drop", v: "−15.2 hPa", cls: "hot", l: "Air-pressure drop inside the 25 m core (−0.50 hPa at 111 m), roughly equal to shooting up <b>135 meters in an elevator in one second</b>." },
+    drv: { k: "Two Local Drivers", v: "Match + Fuel", cls: "", l: "<b>Volcanoes were the match</b> (mandatory for initial spin). <b>Built-up urban heat was the fuel</b> (boosting gusts and sustaining the funnel 7.4× longer)." },
+  },
+  "wrf:obs_guided": {
+    tag: "Obs-Guided · Kahatex",
+    wind: { k: "Obs-Guided Peak Wind", v: "125 km/h", cls: "hot", l: "<b>124.8 km/h (EF0)</b> in the 25 m translating NW → SE core (<b>+30.7 km/h stronger on the NE / PT. Kahatex flank</b>); 60 km/h in 111 m real-terrain LES." },
+    track: { k: "Distance to PT. Kahatex", v: "0.88 km", cls: "cyc", l: "Mature clockwise core locks within <b>880 m of PT. Kahatex</b> at 15:42 WIB and glides <b>NW → SE</b> from Sayang across PT. Gistex and PT. Kahatex (15:38 to 15:58 WIB)." },
+    dp: { k: "Core Suction Drop", v: "−11.4 hPa", cls: "hot", l: "Central pressure drop in the 25 m translating NW → SE core with ground drag (−0.46 hPa at 111 m), lifting corrugated roof bays." },
+    drv: { k: "Corridor Spin Boost", v: "+70% spin", cls: "cyc", l: "Restoring clear-sky pre-15:30 WIB valley warmth &amp; NW → SE steering boosts PT. Kahatex corridor spin to <b>0.0879 s⁻¹</b> and updrafts to <b>37.8 m/s</b>." },
+  },
+  "wrf:nofactory": {
+    tag: "What If: Rice Paddies",
+    wind: { k: "111 m Peak Wind", v: "35 km/h", cls: "cyc", l: "<b>−54% drop</b> vs. Real World (75 → 35 km/h) when East Bandung's built-up area is flooded rice paddies all day (10:00 to 16:30 WIB); 25 m core drops to 112 km/h." },
+    track: { k: "Extreme Updraft Cores", v: "0 cores", cls: "cyc", l: "<b>100% eliminated</b> (4 → 0 extreme UH ≤ −100 cores), strong clockwise cells drop <b>−83%</b> (316 → 55), and severe spin cells drop <b>−71%</b> (142 → 41)." },
+    dp: { k: "15:00 WIB Valley Cooling", v: "−3.9 °C", cls: "cyc", l: "Valley floor stays <b>3.9 °C cooler</b> (25.2 vs. 29.1 °C) right before storm onset; 111 m core suction weakens to −0.22 hPa and peak updraft drops <b>−38%</b>." },
+    drv: { k: "Surface Energy Switch", v: "−66% HFX", cls: "cyc", l: "Dry roof heating drops <b>303 → 102 W/m²</b> while evaporative cooling jumps more than <b>10×</b> (54 → 573 W/m²), starving the storm of shallow heat fuel." },
+  },
+  "wrf:flatcaldera": {
+    tag: "What If: Flattened",
+    wind: { k: "High-Wind Footprint", v: "−35% area", cls: "cyc", l: "Halving Mt. Manglayang's relief shrinks strong-wind coverage by <b>−35%</b> (111 m peak 73 km/h); removing the volcanic shear boundary entirely drops gusts to <b>18 km/h</b>." },
+    track: { k: "Saddle Vortex Spin", v: "−34% spin", cls: "cyc", l: "Lowering surrounding volcanoes by 50% cuts mountain-saddle spin by <b>−33.9%</b> and pushes rotating cells off the Rancaekek corridor." },
+    dp: { k: "Null Control Suction", v: "−1.4 hPa", cls: "cyc", l: "Without the caldera wind-shear boundary (CM1 flat-ground null), suction collapses from −15.2 to <b>−1.39 hPa</b> and spin drops <b>−99.9%</b> (0.0028 s⁻¹)." },
+    drv: { k: "Volcanic Match Verdict", v: "Mandatory", cls: "hot", l: "Even with 3,022 J/kg of afternoon CAPE, <b>no whirlwind forms</b> on flat terrain. Bandung's volcanic bowl is the required match that starts ground rotation." },
+  },
+  "cm1:ctrl": {
+    tag: "25 m Core · Real World",
+    wind: { k: "25 m Peak Wind", v: "136 km/h", cls: "hot", l: "Reaches the <b>EF0 to EF1 damage boundary</b> (37.8 m/s) across a tight ~150 m multi-vortex funnel with 20 severe swath squares (≥ 105 km/h)." },
+    track: { k: "Resolved Funnel Core", v: "~150 m", cls: "cyc", l: "At 25 m grid spacing, 6 grid cells span the eye: vertical spin jumps <b>730×</b> (4.46 s⁻¹) and the funnel reaches <b>2.9 km</b> tall." },
+    dp: { k: "25 m Core Suction", v: "−15.2 hPa", cls: "hot", l: "Sharp vacuum inside the eye (equal to rising <b>135 m in one second</b>), generating intense upward lift on corrugated factory roofs." },
+    drv: { k: "Sustained Lifespan", v: "7.4× longer", cls: "hot", l: "Shallow 0 to 3 km urban heat keeps the free-evolving funnel intact <b>7.4× longer</b> after minute 11 than cool rice-paddy air." },
+  },
+  "cm1:coolsawah": {
+    tag: "25 m Core · Cool Sawah",
+    wind: { k: "25 m Peak Wind", v: "112 km/h", cls: "cyc", l: "Replacing warm urban air with cool rice-paddy air (−2.5 °C) lowers peak gusts from <b>136 down to 112 km/h</b> (low EF0) and cuts spin by <b>−55%</b>." },
+    track: { k: "Severe Swath Squares", v: "0 squares", cls: "cyc", l: "<b>100% of severe swath squares eliminated</b> (20 → 0 cells ≥ 105 km/h), and funnel height collapses from 2.9 km down to <b>1.8 km</b>." },
+    dp: { k: "25 m Core Suction", v: "−11.7 hPa", cls: "cyc", l: "Central pressure drop weakens from −15.2 down to <b>−11.69 hPa</b>, with mixed-phase graupel falling by <b>−99.8%</b> in the 50 m core test." },
+    drv: { k: "Rapid Dissipation", v: "7.4× faster", cls: "cyc", l: "Once initial forcing ends at minute 11, cool paddy inflow undercuts the funnel and causes it to rope out and collapse <b>7.4× faster</b>." },
+  },
+};
+
+function updateTopCards(mode, scenario) {
+  const key = CARD_PROFILES[`${mode}:${scenario}`] ? `${mode}:${scenario}` : (mode === "cm1" ? "cm1:ctrl" : "wrf:ctrl");
+  const prof = CARD_PROFILES[key];
+  const setTile = (id, obj) => {
+    const el = document.getElementById(id);
+    if (!el || !obj) return;
+    el.querySelector(".tk-text").textContent = obj.k;
+    el.querySelector(".tk-badge").textContent = prof.tag;
+    const vEl = el.querySelector(".tile-val");
+    vEl.textContent = obj.v;
+    vEl.className = `tile-val ${obj.cls || ""}`.trim();
+    el.querySelector(".tile-lbl").innerHTML = obj.l;
+  };
+  setTile("card-wind", prof.wind);
+  setTile("card-track", prof.track);
+  setTile("card-dp", prof.dp);
+  setTile("card-driver", prof.drv);
+  document.querySelectorAll("#scenario-sync-bar .ss-pill").forEach(btn => {
+    const match = btn.dataset.mode === mode && btn.dataset.scen === scenario;
+    btn.setAttribute("aria-pressed", match ? "true" : "false");
+  });
+}
+
+const onGlobalScenario = (ev) => {
+  const { mode, scenario } = ev.detail || {};
+  if (mode && scenario) updateTopCards(mode, scenario);
+};
+window.addEventListener("ai2les-scenario", onGlobalScenario);
+invalidation.then(() => window.removeEventListener("ai2les-scenario", onGlobalScenario));
+
+document.querySelectorAll("#scenario-sync-bar .ss-pill").forEach(btn => {
+  btn.onclick = () => {
+    const m = btn.dataset.mode, s = btn.dataset.scen;
+    explorer.jumpToState({ mode: m, scenario: s, frameIdx: m === "cm1" ? 13 : (s === "obs_guided" ? 21 : 19), preset: "overview" });
+  };
+});
 ```
 
 <div id="story">
@@ -197,7 +294,11 @@ display(explorer);
     Use the buttons below to inspect the real 30-meter satellite topography and compare the two what-if experiments.
   </p>
   <div class="blk">
-    <div>${createVolcanicBowlSection(terrainData)}</div>
+    <div>${(() => {
+      const vb = createVolcanicBowlSection(terrainData);
+      invalidation.then(() => vb.dispose && vb.dispose());
+      return vb;
+    })()}</div>
     <div class="blk-side">
       <h3>Two contrasting surfaces, side by side</h3>
       <p>Satellite land-cover maps (10 m ESA WorldCover) show a sharp thermal edge across East Bandung: dense built-up urban areas (housing, roads, and large metal-roofed textile factories along Jalan Raya Rancaekek, in <strong>red</strong>) sitting directly beside cool, flooded rice paddies (<strong>olive green</strong>).</p>
@@ -386,15 +487,51 @@ display(explorer);
           <tr><td>WRF d03 (City-Scale NWP)</td><td>1,000 m</td><td>0.0061</td><td>42 km/h (11.8)</td><td>−0.15</td><td>30.8</td></tr>
           <tr><td>WRF d04 (Sub-km + 30 m DEM)</td><td>333 m</td><td>0.0255</td><td>68 km/h (18.8)</td><td>−0.30</td><td>29.2</td></tr>
           <tr><td>WRF d05 (Bandung Basin 3D LES)</td><td>111 m</td><td>0.1344</td><td>75 km/h (20.8)</td><td>−0.50</td><td>34.2</td></tr>
+          <tr><td>WRF d05 Obs-Guided (NW → SE Kahatex)</td><td>111 m</td><td>0.0879 (cyc)</td><td>60 km/h (16.8)</td><td>−0.46</td><td>37.8</td></tr>
           <tr><td>WRF d05 Full-Day NO-FACTORY (6.5 h)</td><td>111 m</td><td>0.0942 (−30%)</td><td>35 km/h (9.6 · −54%)</td><td>−0.22</td><td>21.2 (−38%)</td></tr>
           <tr><td>WRF d06 (6th-Nest Real Terrain)</td><td>37 m</td><td>0.1912</td><td>62 km/h (17.2)</td><td>−0.88</td><td>19.9</td></tr>
           <tr><td>CM1 50 m (Core Microscope)</td><td>50 m</td><td>0.2689</td><td>60 km/h (16.7)</td><td>−3.03</td><td>23.1</td></tr>
           <tr class="hl"><td>CM1 25 m CTRL (Real Urban + Volcanoes)</td><td>25 m</td><td>4.4579</td><td>136 km/h (37.8 · EF0/EF1)</td><td>−15.23</td><td>34.8</td></tr>
+          <tr><td>CM1 25 m Translating (15 km/h NW → SE)</td><td>25 m</td><td>3.7436</td><td>125 km/h (NE +31 km/h)</td><td>−11.35</td><td>33.5</td></tr>
           <tr><td>CM1 25 m COOL-SAWAH (No Urban Heat)</td><td>25 m</td><td>2.0138 (−55%)</td><td>112 km/h (31.1 · EF0)</td><td>−11.69</td><td>27.0</td></tr>
           <tr><td>CM1 NO-BOUNDARY (No Volcanoes)</td><td>100 m</td><td>0.0028 (Null)</td><td>18 km/h (5.1)</td><td>−1.39</td><td>18.7</td></tr>
         </tbody>
       </table>
-      <p class="fine" style="margin-top:0.7rem;">Every open dataset fetch script, WPS/WRF/CM1 namelist, executed notebook (01 to 09), and the full technical report (<code>docs/rancaekek-puting-beliung-report.md</code>) is archived in <a href="https://github.com/bennyistanto/ai2les-rancaekek" target="_blank" rel="noopener">github.com/bennyistanto/ai2les-rancaekek</a>.</p>
+      <p class="fine" style="margin-top:0.7rem;">Every open dataset fetch script, WPS/WRF/CM1 namelist, executed notebook (01 to 09), the end-to-end <a href="https://github.com/bennyistanto/ai2les-rancaekek/blob/main/docs/simulation-workflow-and-wrf-guide.md" target="_blank" rel="noopener">Simulation Workflow &amp; WRF Guide</a>, and the full technical report (<a href="https://github.com/bennyistanto/ai2les-rancaekek/blob/main/docs/rancaekek-puting-beliung-report.md" target="_blank" rel="noopener"><code>docs/rancaekek-puting-beliung-report.md</code></a>) are archived in <a href="https://github.com/bennyistanto/ai2les-rancaekek" target="_blank" rel="noopener">github.com/bennyistanto/ai2les-rancaekek</a>.</p>
+    </div>
+  </details>
+
+  <details class="faq-drawer">
+    <summary>Frequently Asked Questions (FAQ)</summary>
+    <div class="faq-list">
+      <details class="faq-item">
+        <summary>Why call this a <em>puting beliung</em> instead of a tornado?</summary>
+        <p>In Indonesia, <em>puting beliung</em> is the standard term used by BMKG and local residents for compact, short-lived, non-supercell rotating windstorms. I keep <em>puting beliung</em> as the primary term here and use <b>EF0 to EF1</b> strictly as an international wind-damage yardstick (~105 to 138 km/h corrugated-roof failure), rather than claiming a mid-latitude Great Plains supercell.</p>
+      </details>
+      <details class="faq-item">
+        <summary>Why does the free-running simulation drift west of PT. Kahatex, and what is the Obs-Guided scenario?</summary>
+        <p>Both global 2024 datasets (ERA5 and NOAA GFS 0.25°) had SE → NW mid-level steering winds over Bandung at 16:00 WIB, and the unassisted WRF run also triggered an early shower that cooled PT. Kahatex before 15:30 WIB. As a result, the free-running baseline drifts ESE → WNW roughly 2 to 4 km west of the factory. The <b>Obs-Guided (NW → SE)</b> scenario transparently corrects those two biases (adjusting 1.5 to 5.5 km steering to match ITB's observed NW → SE track and restoring clear-sky pre-15:30 valley warmth), locking the vortex core within <b>0.88 km</b> of PT. Kahatex along the observed swath.</p>
+      </details>
+      <details class="faq-item">
+        <summary>Why drive WRF with 25 km ERA5 instead of 5.5 km WeatherNext 3 or 10 km UKMO?</summary>
+        <p>WRF's 3D physics engine needs full multi-level atmospheric fields plus 3D soil moisture and soil temperature to initialize cleanly. WeatherNext 3 (0.05°) and UKMO historical archives provide surface and selected upper fields (great for benchmarking heat, clouds, and forecast spread), while ARCO-ERA5 is the only open 2024 archive with the complete 3D atmosphere and soil state required to launch WRF.</p>
+      </details>
+      <details class="faq-item">
+        <summary>Is the 3D funnel drawn to exact real-world size?</summary>
+        <p>No. Across a 20 km valley view, a real ~150 m ground funnel would be only a couple of screen pixels wide. Its visual diameter in the 3D cube is scaled up so you can inspect its rotation, tilt, and path clearly. Every number in the summary cards, inspector panel, and charts comes directly from the raw WRF and CM1 grids.</p>
+      </details>
+      <details class="faq-item">
+        <summary>Why did BMKG's Jatinangor weather station only record 36.8 km/h if factory roofs failed?</summary>
+        <p>The destructive wind core was only ~150 m wide. Just as a 1 km weather model averages peak gusts down to 42 km/h while a 25 m grid resolves 125 to 136 km/h inside the funnel wall, a ground weather station sitting outside that narrow swath naturally measures much gentler inflow winds.</p>
+      </details>
+      <details class="faq-item">
+        <summary>Why do two top summary cards stay fixed when I switch the Active Scenario?</summary>
+        <p>The four cards tagged <b>Live · Sim</b> update dynamically to match whichever experiment you pick (Real World, Obs-Guided, No Factories, or Flatter Volcanoes). The two cards tagged <b>Observed · Fixed</b> (Himawari-9 −76.2 °C cloud top and Sentinel-1 21.6% roof disruption) are real measurements taken from orbit on 21 to 22 February 2024, so they remain unchanged across hypothetical "what-if" runs.</p>
+      </details>
+      <details class="faq-item">
+        <summary>Is this an official weather report, and can I reproduce the runs?</summary>
+        <p>This is an experimental personal weekend project built for open scientific exploration, not an official BMKG advisory or structural engineering assessment. Every data fetcher, tuned WRF v4.8.1 and CM1 configuration, 9 executed notebooks, and the <a href="https://github.com/bennyistanto/ai2les-rancaekek/blob/main/docs/simulation-workflow-and-wrf-guide.md" target="_blank" rel="noopener">Simulation Workflow &amp; WRF Guide</a> are openly archived in the GitHub repository.</p>
+      </details>
     </div>
   </details>
 </section>

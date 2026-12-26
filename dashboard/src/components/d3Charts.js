@@ -322,6 +322,21 @@ export function createVolcanicBowlSection(terrainData) {
     };
   });
 
+  // Sync automatically when the user changes the 3D Explorer scenario
+  const onScenSync = (ev) => {
+    const { scenario } = ev.detail || {};
+    const mapped = (scenario === "nofactory" || scenario === "nofactory_diurnal" || scenario === "coolsawah")
+      ? "nofactory"
+      : scenario === "flatcaldera" ? "flat" : "real";
+    if (mapped !== scen) {
+      scen = mapped;
+      head.querySelectorAll("button[data-sc]").forEach(x => x.setAttribute("aria-pressed", x.dataset.sc === scen ? "true" : "false"));
+      render();
+    }
+  };
+  window.addEventListener("ai2les-scenario", onScenSync);
+  card.dispose = () => window.removeEventListener("ai2les-scenario", onScenSync);
+
   render();
   card.append(head, chartWrap, noteStrip);
   return card;

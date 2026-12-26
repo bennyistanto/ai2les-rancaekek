@@ -586,8 +586,27 @@ export function createVerticalCrossSection(sliceData) {
     }
   };
 
+  // Sync automatically with 3D Explorer scenario selection
+  const onSliceSync = (ev) => {
+    const { mode: m, scenario: sc } = ev.detail || {};
+    const targetMode = m === "cm1" ? "core" : "valley";
+    const targetScen = targetMode === "core"
+      ? (sc === "coolsawah" ? "coolsawah" : "ctrl")
+      : (sc === "nofactory" || sc === "nofactory_diurnal" ? "nofactory" : "ctrl");
+    if (targetMode !== mode || targetScen !== scenario) {
+      stopPlay();
+      mode = targetMode;
+      scenario = targetScen;
+      topBar.querySelectorAll("#sl-mode button").forEach(x => x.setAttribute("aria-pressed", x.dataset.m === mode ? "true" : "false"));
+      rebuildScenarioButtons();
+      frameIdx = Math.min(frameIdx, currentFrames().length - 1);
+      render();
+    }
+  };
+  window.addEventListener("ai2les-scenario", onSliceSync);
+
   rebuildScenarioButtons();
   render();
-  root.dispose = stopPlay;
+  root.dispose = () => { stopPlay(); window.removeEventListener("ai2les-scenario", onSliceSync); };
   return root;
 }

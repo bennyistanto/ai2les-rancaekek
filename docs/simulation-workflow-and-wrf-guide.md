@@ -77,17 +77,34 @@ Run all active WRF directories on native Linux `ext4` (`~/wrf_runs`, never `/mnt
 2. **One-way `ndown.exe` cascade (`d03 1 km → d04 333 m → d05 111 m LES → d06 37 m LES`):**
    * Why one-way `ndown.exe` instead of 5-way online nesting? On a desktop workstation, decoupling `d04`, `d05`, and `d06` lets you reuse `d03` boundaries across multiple experiments (`CTRL`, `NO-FACTORY`, `SMOOTHED-CALDERA`, `Thompson mp=8`, `Obs-Guided`) without re-running the 12-hour outer domains.
    * Reference namelists: [namelist.input.ctrl](../wrf_configs/namelist.input.ctrl), [namelist.input.nofactory](../wrf_configs/namelist.input.nofactory), [namelist.input.flatcaldera](../wrf_configs/namelist.input.flatcaldera).
-3. **Optional observation-guided `111 m` WRF-LES (`les_obs_guided`) & rain nudging (`PARDIG-LHN`):**
-   * `PARDIG-LHN` ([src/wps_bridge/pardig_lhn.py](../src/wps_bridge/pardig_lhn.py), `grid_fdda = 1`): nudging toward coarse dry ERA5 during dry pre-storm hours damped local basin convergence, so free-running `d03` performed better.
-   * **Observation-Guided `NW → SE` Reconstruction (`les_obs_guided`):** Applies three transparent constraints to `d05`'s `wrfinput` and mass-coupled `wrfbdy` (`U_B*/V_B*` coupled with `MUB + MU_B*`): (a) smooth `1.5–5.5 km` steering shift (`+5.2 U, -4.8 V`) matching ITB's observed `~11–14 km/h` `NW → SE` flanking-line propagation while preserving `0–500 m` valley flow, (b) restoring clear-sky pre-`15:30 WIB` valley warmth (`23.6 → 27.1 °C`) over prematurely rain-cooled PT. Kahatex pixels, and (c) a gentle `+1.6 K / +10% q` trigger just NW of Desa Sayang. This locks the mature `111 m` clockwise core within `0.88 km` of PT. Kahatex and walks it `NW → SE` along ITB's observed corridor.
+3. **Sensitivity & observation-guided runs (`d03` & `d05`):**
+   * **4-Member Perturbed Inflow Ensemble (`1 km d03`, `05:00–09:30 UTC`):** Perturbs `wrfinput_d01` inside `0 to 2.5 km AGL` with a linear vertical taper (`1.0` at ground to `0.0` at `2.5 km`) across four envelopes: `ens_warm_moist` (`+1.2 K, +6% q`), `ens_cool_dry` (`-1.2 K, -6% q`), `ens_east_inflow` (`-1.5 m/s U, +1.0 m/s V`), and `ens_west_inflow` (`+1.5 m/s U, -1.0 m/s V`).
+   * **Thompson Microphysics (`1 km d03`, `mp_physics = 8`):** Identical to `CTRL` `05:00–09:30 UTC` with Morrison (`10`) swapped to Thompson (`8`) to test cold-pool and track sensitivity.
+   * **Satellite Rain Nudging (`PARDIG-LHN`):** Implemented in [src/wps_bridge/pardig_lhn.py](../src/wps_bridge/pardig_lhn.py) (`grid_fdda = 1`). Nudging toward coarse dry ERA5 during dry pre-storm hours damped local basin convergence, so free-running `d03` performed better.
+   * **Observation-Guided `NW → SE` Reconstruction (`les_obs_guided`, `111 m d05`):** Applies three transparent constraints to `d05`'s `wrfinput` and mass-coupled `wrfbdy` (`U_B*/V_B*` coupled with `MUB + MU_B*`): (a) smooth `1.5–5.5 km` steering shift (`+5.2 U, -4.8 V`) matching ITB's observed `~11–14 km/h` `NW → SE` flanking-line propagation while preserving `0–500 m` valley flow, (b) restoring clear-sky pre-`15:30 WIB` valley warmth (`23.6 → 27.1 °C`) over prematurely rain-cooled PT. Kahatex pixels, and (c) a gentle `+1.6 K / +10% q` trigger just NW of Desa Sayang. This locks the mature `111 m` clockwise core within `0.88 km` of PT. Kahatex and walks it `NW → SE` along ITB's observed corridor.
+
+### Complete Scenario & Experiment Matrix (All 10 Runs)
+
+| # | Scenario | Model & Grid | Time Window (UTC / WIB) | Key Config Difference vs. `CTRL` |
+| :---: | :--- | :---: | :---: | :--- |
+| 1 | **`CTRL` (Free-Running Baseline)** | WRF `9 km → 37 m` (`d01–d06`) | `00:00–12:00` (`07:00–19:00`) | Real `30 m` DEM + `10 m` WorldCover, SLUCM (`1`), Morrison (`10`) |
+| 2 | **`NO-FACTORY` (Short 70-min)** | WRF `111 m` (`d05`) | `08:00–09:10` (`15:00–16:10`) | Urban class `13 → 12` (*sawah*), `sf_urban_physics = 0` on `d05` only |
+| 3 | **`NO-FACTORY` (Full-Day 6.5 h)** | WRF `1 km → 333 m → 111 m` | `03:00–09:30` (`10:00–16:30`) | Urban class `13 → 12`, `sf_urban_physics = 0` from morning sunshine onward |
+| 4 | **`SMOOTHED-CALDERA`** | WRF `111 m` (`d05`) | `08:00–09:10` (`15:00–16:10`) | Volcanic relief above `700 m` halved (`-50%`) via `geo_surgery.py` |
+| 5 | **`Obs-Guided` (`les_obs_guided`)** | WRF `111 m` (`d05`) | `08:00–09:10` (`15:00–16:10`) | `1.5–5.5 km` `NW → SE` steering + restored Kahatex warmth + Sayang trigger |
+| 6 | **4-Member Perturbed Ensemble** | WRF `1 km` (`d03`) | `05:00–09:30` (`12:00–16:30`) | `0–2.5 km` tapered `±1.2 K / ±6% q` and `±1.5 U / ∓1.0 V` at `05:00 UTC` |
+| 7 | **`PARDIG-LHN`** | WRF `1 km` (`d03`) | `05:00–09:30` (`12:00–16:30`) | `grid_fdda = 1` nudging via `wrffdda_d01` (`pardig_lhn.py`) |
+| 8 | **Thompson Microphysics** | WRF `1 km` (`d03`) | `05:00–09:30` (`12:00–16:30`) | `mp_physics = 8` (Thompson) instead of `10` (Morrison) |
+| 9 | **CM1 Stationary Core Suite** | CM1 `100 m / 50 m / 25 m` | `0–24 min` | `CTRL` vs. `COOL-SAWAH` (`-2.5 °C` PBL) vs. `NO-BOUNDARY` (`U0 = 0`) |
+| 10 | **CM1 Translating `NW → SE` Core** | CM1 `25 m` | `0–24 min` | `imove = 1`, `umove = 3.57`, `vmove = -2.15` (`15 km/h` toward `121°`, `bbc = 3`) |
 
 ### Step 5: Storm-Locked `50 m` & `25 m` CM1 Core Microscope (`cm1_configs/`)
 To resolve the `~150 m` funnel core cleanly without `111 m` grid averaging:
 1. Apply [cm1_configs/init3d_rancaekek_iinit12.patch](../cm1_configs/init3d_rancaekek_iinit12.patch) to `CM1 cm1r22.0` (`init3d.F`) and recompile `cm1.exe`. This custom `iinit = 12` option initializes a clean low-level caldera shear-line boundary with a warm updraft seed (and supports the `NO-BOUNDARY` null control by setting boundary shear to zero).
-2. Run with the extracted `681 m` valley sounding ([input_sounding_wrfd03_08Z_675m](../cm1_configs/input_sounding_wrfd03_08Z_675m) for `CTRL`; [input_sounding_wrfd03_08Z_coolsawah](../cm1_configs/input_sounding_wrfd03_08Z_coolsawah) for `COOL-SAWAH`) and [namelist.input.50m](../cm1_configs/namelist.input.50m) / [namelist.input.25m](../cm1_configs/namelist.input.25m).
+2. Run with the extracted `681 m` valley sounding ([input_sounding_wrfd03_08Z_675m](../cm1_configs/input_sounding_wrfd03_08Z_675m) for `CTRL`; [input_sounding_wrfd03_08Z_coolsawah](../cm1_configs/input_sounding_wrfd03_08Z_coolsawah) for `COOL-SAWAH`) and [namelist.input.50m](../cm1_configs/namelist.input.50m) / [namelist.input.25m](../cm1_configs/namelist.input.25m). An optional translating-frame sensitivity run (`imove = 1`, `umove = 3.57`, `vmove = -2.15`, matching ITB's `15 km/h` `NW → SE` motion with `bbc = 3` surface drag) quantifies the `+30.7 km/h` northeast-flank wind asymmetry (`124.8` vs. `94.2 km/h`).
 
 ### Step 6: Verification Notebooks & Dashboard Export
-1. Run Notebooks `01` through `09` in [notebooks/](../notebooks/) (using diagnostics in [src/diagnostics/indices.py](../src/diagnostics/indices.py)) to regenerate all 21 figures in [figures/](../figures/).
+1. Run Notebooks `01` through `09` in [notebooks/](../notebooks/) (using diagnostics in [src/diagnostics/indices.py](../src/diagnostics/indices.py)) to regenerate all 22 figures in [figures/](../figures/).
 2. Export compact web JSONs, draped BIG boundaries, and high-res 3D terrain textures:
    ```bash
    python src/export_dashboard_data.py        # basin_terrain, wrf_d05_cube, cm1_25m_cube, timelines, vertical_slices
