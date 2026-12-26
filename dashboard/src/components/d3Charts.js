@@ -57,15 +57,15 @@ export function createTornadoRecipeVisual() {
       name: "4. Local ground trap (Bowl + Roofs)",
       plain: "Volcanic slopes + hot corrugated metal",
       ok: 15,  okLbl: "Flat open plains",
-      rk: 100, rkLbl: "1,818 m volcanic rim + warm urban/factory belt",
+      rk: 100, rkLbl: "1,818 m volcanic rim + warm urban belt",
       status: "The Local Driver",
       note: "Where upper-level wind shear was missing, Mt. Manglayang and Mt. Geulis funneled colliding mountain winds right onto Rancaekek's sun-heated factories.",
     },
   ];
 
-  const width = 760, rowH = 82, topPad = 24;
+  const width = 800, rowH = 82, topPad = 24;
   const height = topPad + rows.length * rowH + 14;
-  const leftCol = 235, barW = 350;
+  const leftCol = 225, barW = 290;
 
   const svg = d3.create("svg")
     .attr("viewBox", [0, 0, width, height])
@@ -83,15 +83,17 @@ export function createTornadoRecipeVisual() {
   detailBox.style.marginTop = "0.75rem";
   detailBox.innerHTML = `<strong>${rows[3].name}:</strong> ${rows[3].note}`;
 
+  const rowRects = [];
   rows.forEach((r, idx) => {
     const y0 = topPad + idx * rowH;
     const g = svg.append("g").style("cursor", "pointer");
 
-    g.append("rect")
-      .attr("x", 0).attr("y", y0).attr("width", width).attr("height", rowH - 6).attr("rx", 8)
+    const bgRect = g.append("rect")
+      .attr("x", 1).attr("y", y0).attr("width", width - 2).attr("height", rowH - 6).attr("rx", 8)
       .attr("fill", idx === 3 ? "#fbf3ee" : "transparent")
       .attr("stroke", idx === 3 ? "#e7b59e" : RULE)
-      .attr("stroke-width", 1);
+      .attr("stroke-width", idx === 3 ? 1.4 : 1);
+    rowRects.push(bgRect);
 
     g.append("text").attr("x", 12).attr("y", y0 + 28).attr("font-size", 12.2).attr("font-weight", 700).attr("fill", INK).text(r.name);
     g.append("text").attr("x", 12).attr("y", y0 + 46).attr("font-size", 10.5).attr("fill", INK2).text(r.plain);
@@ -106,6 +108,12 @@ export function createTornadoRecipeVisual() {
     g.append("text").attr("x", leftCol + Math.max(10, (r.rk / 100) * barW) + 7).attr("y", y0 + 48).attr("font-size", 10.5).attr("font-weight", 700).attr("fill", barColor).text(r.rkLbl);
 
     g.on("mouseenter click", () => {
+      rowRects.forEach((rc, j) => {
+        const active = j === idx;
+        rc.attr("fill", active ? "#fbf3ee" : "transparent")
+          .attr("stroke", active ? "#e7b59e" : RULE)
+          .attr("stroke-width", active ? 1.4 : 1);
+      });
       detailBox.innerHTML = `<strong>${r.name} (${r.status}):</strong> ${r.note}`;
     });
   });
@@ -268,13 +276,42 @@ export function createVolcanicBowlSection(terrainData) {
       .attr("font-size", 10).attr("fill", GREEN)
       .text("Irrigated Rice Paddies (Sawah)");
 
-    chartWrap.append(svg.node());
-
-    noteStrip.innerHTML = scen === "real"
-      ? "<strong>Real Landscape:</strong> Rancaekek sits at 675 m directly beneath a 1,140 m volcanic drop-off. Cool air sliding down Mt. Manglayang collides with warm air rising off corrugated factory roofs along Jalan Raya Rancaekek."
+    // Interactive elevation & land-cover probe along the N->S transect
+    const probeLine = svg.append("line").attr("y1", m.top).attr("y2", height - m.bottom)
+      .attr("stroke", INK).attr("stroke-width", 1).attr("stroke-dasharray", "3,2").style("opacity", 0);
+    const probeDot = svg.append("circle").attr("r", 4.5).attr("fill", HOT).attr("stroke", "#ffffff").attr("stroke-width", 1.5).style("opacity", 0);
+    const defaultNote = scen === "real"
+      ? "<strong>Real Landscape:</strong> Rancaekek sits at 675 m directly beneath a 1,140 m volcanic drop-off. Hover across the profile above to inspect exact 30 m elevation and land cover."
       : scen === "nofactory"
-      ? "<strong>Experiment 1, Remove Factories:</strong> Replacing all 10 m industrial roofs with flooded rice paddies cools the lowest air layer, shrinking high-wind area and dropping the 25 m core from 136 km/h back down to 112 km/h."
+      ? "<strong>Experiment 1, Remove Urban Belt:</strong> Replacing East Bandung's built-up area with flooded rice paddies cools the lowest air layer, cutting 111 m peak wind by −54% and 25 m peak wind from 136 down to 112 km/h."
       : "<strong>Experiment 2, Flatten Volcanoes (−50%):</strong> Cutting volcanic relief in half weakens saddle vorticity by −34% and shrinks strong wind coverage by −35%. Removing the mountain wind boundary entirely stops the whirlwind (−99.9%).";
+    const peakH = d3.max(profile, d => getH(d)) || 1800;
+
+    svg.append("rect").attr("x", m.left).attr("y", m.top)
+      .attr("width", width - m.left - m.right).attr("height", height - m.top - m.bottom)
+      .attr("fill", "transparent").style("cursor", "crosshair")
+      .on("mousemove", (ev) => {
+        const [mx] = d3.pointer(ev);
+        const dist = Math.max(0, Math.min(d3.max(profile, d => d.d), x.invert(mx)));
+        const pt = profile.reduce((a, b) => Math.abs(b.d - dist) < Math.abs(a.d - dist) ? b : a);
+        const elev = getH(pt);
+        let code = pt.lu;
+        if (scen === "nofactory" && code === 13) code = 12;
+        const luName = code === 13 ? "Built-Up Urban & Industrial" : code === 12 ? "Irrigated Rice Paddies (Sawah)" : "Volcanic Mountain Forest";
+        const luCol = code === 13 ? HOT : code === 12 ? GREEN : "#2f6f44";
+        probeLine.attr("x1", x(pt.d)).attr("x2", x(pt.d)).style("opacity", 1);
+        probeDot.attr("cx", x(pt.d)).attr("cy", y(elev)).attr("fill", luCol).style("opacity", 1);
+        noteStrip.innerHTML = `<strong>${pt.d.toFixed(1)} km south of north rim</strong> · Elevation: <b>${Math.round(elev)} m MSL</b> (${Math.round(peakH - elev)} m below peak) · Surface: <b style="color:${luCol};">${luName}</b>`
+          + (scen === "flat" ? ` · Original height: ${Math.round(pt.hReal)} m (${Math.round(elev - pt.hReal)} m lowered)` : "");
+      })
+      .on("mouseleave", () => {
+        probeLine.style("opacity", 0);
+        probeDot.style("opacity", 0);
+        noteStrip.innerHTML = defaultNote;
+      });
+
+    chartWrap.append(svg.node());
+    noteStrip.innerHTML = defaultNote;
   }
 
   head.querySelectorAll("button[data-sc]").forEach(b => {
@@ -625,6 +662,10 @@ export function createCounterfactualLab(cm1CubeData, onJump3D) {
   `;
 
   const chartDiv = document.createElement("div");
+  const probeReadout = document.createElement("div");
+  probeReadout.className = "reading-box";
+  probeReadout.style.marginTop = "0.55rem";
+  probeReadout.innerHTML = "<strong>Hover across the timeline</strong> to compare Real World vs. Cool Rice Paddies at any minute, or <strong>click any minute</strong> to jump straight inside the 3D cube.";
 
   // Waffle footprint comparison (heat-explorer signature!)
   const waffleWrap = document.createElement("div");
@@ -737,6 +778,44 @@ export function createCounterfactualLab(cm1CubeData, onJump3D) {
       .attr("font-size", 10).attr("font-weight", 700).attr("fill", HOT)
       .text(metric === "wind" ? `Peak: 136 km/h (t = ${peak.t}m)` : metric === "dp" ? `Peak suction: −15.2 hPa` : `Peak spin: 4.46 s⁻¹`);
 
+    // Hover crosshair comparing CTRL vs COOL-SAWAH + click-anywhere to jump 3D cube
+    const curLine = svg.append("line").attr("y1", m.top).attr("y2", height - m.bottom)
+      .attr("stroke", INK).attr("stroke-width", 1).attr("stroke-dasharray", "3,2").style("opacity", 0);
+    const dotC = svg.append("circle").attr("r", 4.8).attr("fill", HOT).attr("stroke", "#fff").attr("stroke-width", 1.5).style("opacity", 0);
+    const dotS = svg.append("circle").attr("r", 4.5).attr("fill", CYC).attr("stroke", "#fff").attr("stroke-width", 1.5).style("opacity", 0);
+    const unit = metric === "wind" ? " km/h" : metric === "dp" ? " hPa" : " s⁻¹";
+    const fmtV = (v) => metric === "wind" ? v.toFixed(0) : v.toFixed(2);
+
+    svg.append("rect").attr("x", m.left).attr("y", m.top)
+      .attr("width", width - m.left - m.right).attr("height", height - m.top - m.bottom)
+      .attr("fill", "transparent").style("cursor", "pointer")
+      .on("mousemove", (ev) => {
+        const [mx] = d3.pointer(ev);
+        const tVal = Math.max(0, Math.min(24, x.invert(mx)));
+        const dC = ctrl.reduce((a, b) => Math.abs(b.t - tVal) < Math.abs(a.t - tVal) ? b : a);
+        const dS = cool.reduce((a, b) => Math.abs(b.t - tVal) < Math.abs(a.t - tVal) ? b : a);
+        const vC = getV(dC), vS = getV(dS);
+        const pct = Math.abs(vC) > 1e-4 ? Math.round(((vS - vC) / Math.abs(vC)) * 100) : 0;
+        curLine.attr("x1", x(dC.t)).attr("x2", x(dC.t)).style("opacity", 1);
+        dotC.attr("cx", x(dC.t)).attr("cy", y(vC)).style("opacity", 1);
+        dotS.attr("cx", x(dS.t)).attr("cy", y(vS)).style("opacity", 1);
+        probeReadout.innerHTML = `<strong>Minute ${dC.t}</strong> (${dC.t >= 11 ? "Free-evolving storm" : "Spin-up phase"}) · `
+          + `Real World: <b style="color:${HOT};">${fmtV(vC)}${unit}</b> · `
+          + `Cool Rice Paddies: <b style="color:${CYC};">${fmtV(vS)}${unit}</b> `
+          + `(<b>${pct > 0 ? "+" : ""}${pct}%</b>) · <em>Click to jump 3D cube here</em>`;
+      })
+      .on("click", (ev) => {
+        const [mx] = d3.pointer(ev);
+        const tVal = Math.max(0, Math.min(24, Math.round(x.invert(mx))));
+        if (onJump3D) {
+          onJump3D({ mode: "cm1", scenario: "ctrl", frameIdx: tVal, preset: "inside" });
+          document.getElementById("sec-cube")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      })
+      .on("mouseleave", () => {
+        curLine.style("opacity", 0); dotC.style("opacity", 0); dotS.style("opacity", 0);
+      });
+
     chartDiv.append(svg.node());
   }
 
@@ -749,7 +828,7 @@ export function createCounterfactualLab(cm1CubeData, onJump3D) {
   });
 
   render();
-  card.append(head, chartDiv, waffleWrap);
+  card.append(head, chartDiv, probeReadout, waffleWrap);
   return card;
 }
 
@@ -769,41 +848,55 @@ export function createWindImpactGauge() {
   const x = d3.scaleLinear().domain([0, 165]).range([m.left, width - m.right]);
 
   const bands = [
-    { a: 0, b: 62, c: "#eef2f6", lbl: "Everyday Breeze", tc: INK2 },
-    { a: 62, b: 105, c: "#f6ecd2", lbl: "Strong Gale (62–104 km/h)", tc: "#7c5b00" },
-    { a: 105, b: 138, c: "#f4cfb5", lbl: "EF0 · Peels Roofs (105–137)", tc: "#853812" },
-    { a: 138, b: 165, c: "#e8a58b", lbl: "EF1 · Structural Damage (138+)", tc: "#631e05" },
+    { a: 0, b: 62, c: "#eef2f6", lbl: "Everyday Breeze", tc: INK2, desc: "Light to strong winds that sway trees and signboards without structural roof failure." },
+    { a: 62, b: 105, c: "#f6ecd2", lbl: "Strong Gale (62–104 km/h)", tc: "#7c5b00", desc: "Snaps small branches, rattles loose corrugated tin (seng), and knocks over motorcycles or light stalls." },
+    { a: 105, b: 138, c: "#f4cfb5", lbl: "EF0 · Peels Roofs (105–137)", tc: "#853812", desc: "Peels large metal roof sheets off warehouses and homes, topples fences, and uproots shallow-rooted trees." },
+    { a: 138, b: 165, c: "#e8a58b", lbl: "EF1 · Structural Damage (138+)", tc: "#631e05", desc: "Strips entire corrugated factory bays, bends steel purlins, shatters windows, and overturns parked trucks." },
   ];
+  const gaugeNote = document.createElement("div");
+  gaugeNote.className = "reading-box";
+  gaugeNote.style.marginTop = "0.55rem";
+  gaugeNote.innerHTML = "<strong>Hover or tap any band or model pin above</strong> to see what each wind speed does to buildings and why grid size matters.";
+
   bands.forEach(b => {
-    svg.append("rect").attr("x", x(b.a)).attr("y", 64).attr("width", x(b.b) - x(b.a)).attr("height", 30)
+    const bg = svg.append("g").style("cursor", "pointer");
+    bg.append("rect").attr("x", x(b.a)).attr("y", 64).attr("width", x(b.b) - x(b.a)).attr("height", 30)
       .attr("fill", b.c).attr("stroke", "#ffffff").attr("stroke-width", 1.5);
-    svg.append("text").attr("x", (x(b.a) + x(b.b)) / 2).attr("y", 83)
+    bg.append("text").attr("x", (x(b.a) + x(b.b)) / 2).attr("y", 83)
       .attr("text-anchor", "middle").attr("font-size", 10).attr("font-weight", 700).attr("fill", b.tc).text(b.lbl);
+    bg.on("mouseenter click", () => {
+      gaugeNote.innerHTML = `<strong style="color:${b.tc};">${b.lbl}:</strong> ${b.desc}`;
+    });
   });
 
   const pins = [
-    { v: 18,  top: true,  lbl: "No Volcanoes", sub: "18 km/h", col: INK3 },
-    { v: 42,  top: false, lbl: "1 km City Forecast", sub: "42 km/h (misses it!)", col: SLATE },
-    { v: 75,  top: true,  lbl: "111 m Valley LES", sub: "75 km/h", col: CYC },
-    { v: 112, top: false, lbl: "25 m Cool Sawah", sub: "112 km/h (EF0)", col: CYC },
-    { v: 136, top: true,  lbl: "25 m Real World (Urban)", sub: "136 km/h (EF0 → EF1)", col: HOT },
+    { v: 18,  top: true,  lbl: "No Volcanoes", sub: "18 km/h", col: INK3, desc: "Flat-ground null control (CM1-NO-BOUNDARY): without mountain-channeled wind shear, winds stay a gentle 18 km/h breeze and no whirlwind forms." },
+    { v: 42,  top: false, lbl: "1 km City Forecast", sub: "42 km/h (misses it!)", col: SLATE, desc: "1 km WRF averages swirling winds across a full square kilometer (42 km/h), close to BMKG's nearby Jatinangor AWS (36.8 km/h) outside the narrow core." },
+    { v: 75,  top: true,  lbl: "111 m Valley LES", sub: "75 km/h", col: CYC, desc: "111 m real-terrain LES begins resolving the rotating corridor (75 km/h peak; drops −54% to 35 km/h when urban heating is removed all day)." },
+    { v: 112, top: false, lbl: "25 m Cool Sawah", sub: "112 km/h (EF0)", col: CYC, desc: "25 m core with volcanoes intact but cool flooded rice-paddy air (−2.5 °C): peaks at 112 km/h (low EF0) with zero severe swath squares." },
+    { v: 136, top: true,  lbl: "25 m Real World (Urban)", sub: "136 km/h (EF0 → EF1)", col: HOT, desc: "25 m core with both volcanoes and warm urban air: reaches 136 km/h right on the EF0/EF1 boundary (−15.2 hPa suction), matching ITB's roof-damage survey." },
   ];
 
   pins.forEach(p => {
     const px = x(p.v);
     const y1 = p.top ? 64 : 94;
     const y2 = p.top ? 36 : 124;
-    svg.append("line").attr("x1", px).attr("x2", px).attr("y1", y1).attr("y2", y2).attr("stroke", p.col).attr("stroke-width", 2);
-    svg.append("circle").attr("cx", px).attr("cy", p.top ? 64 : 94).attr("r", 4.5).attr("fill", p.col).attr("stroke", "#fff").attr("stroke-width", 1.5);
-    svg.append("text").attr("x", px).attr("y", p.top ? 18 : 139)
+    const pg = svg.append("g").style("cursor", "pointer");
+    pg.append("line").attr("x1", px).attr("x2", px).attr("y1", y1).attr("y2", y2).attr("stroke", p.col).attr("stroke-width", 2);
+    const dot = pg.append("circle").attr("cx", px).attr("cy", p.top ? 64 : 94).attr("r", 5).attr("fill", p.col).attr("stroke", "#fff").attr("stroke-width", 1.5);
+    pg.append("text").attr("x", px).attr("y", p.top ? 18 : 139)
       .attr("text-anchor", px > width - 120 ? "end" : px < 90 ? "start" : "middle")
       .attr("font-size", 10.6).attr("font-weight", 700).attr("fill", p.col).text(p.lbl);
-    svg.append("text").attr("x", px).attr("y", p.top ? 31 : 153)
+    pg.append("text").attr("x", px).attr("y", p.top ? 31 : 153)
       .attr("text-anchor", px > width - 120 ? "end" : px < 90 ? "start" : "middle")
       .attr("font-size", 9.6).attr("fill", INK2).text(p.sub);
+    pg.on("mouseenter click", () => {
+      dot.attr("r", 7);
+      gaugeNote.innerHTML = `<strong style="color:${p.col};">${p.lbl} (${p.sub}):</strong> ${p.desc}`;
+    }).on("mouseleave", () => dot.attr("r", 5));
   });
 
-  card.append(svg.node());
+  card.append(svg.node(), gaugeNote);
   return card;
 }
 
@@ -888,14 +981,26 @@ export function createForensicAtlas(urls = {}) {
   sideBox.className = "blk-side";
   grid.append(figBox, sideBox);
 
+  function openLightbox(src, caption) {
+    const ov = document.createElement("div");
+    ov.className = "atlas-lightbox";
+    ov.innerHTML = `<div class="atlas-lb-inner"><button class="atlas-lb-close" type="button" aria-label="Close">Close ✕</button><img src="${src}" alt="${caption}" /><p>${caption}</p></div>`;
+    const close = () => { ov.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    ov.addEventListener("click", (e) => { if (e.target === ov || e.target.closest(".atlas-lb-close")) close(); });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(ov);
+  }
+
   function render() {
     const p = plates[idx];
-    figBox.innerHTML = `<img src="${p.img}" alt="${p.title}" loading="lazy" />`;
+    figBox.innerHTML = `<img src="${p.img}" alt="${p.title}" loading="lazy" style="cursor:zoom-in;" title="Click to inspect full resolution" /><div class="atlas-zoom-hint">Click image to zoom full screen</div>`;
+    figBox.querySelector("img").onclick = () => openLightbox(p.img, p.title);
     sideBox.innerHTML = `
       <h3>${p.title}</h3>
       <div class="reading-box"><strong>What you are seeing:</strong> ${p.what}</div>
       <div class="verdict-pill blue"><strong>Why it matters:</strong> ${p.why}</div>
-      <p style="font-size:0.8rem;color:#898781;">Plate ${idx + 1} of ${plates.length} · Click the tabs above to inspect all six lines of independent satellite and simulation evidence.</p>
+      <p style="font-size:0.8rem;color:#898781;">Plate ${idx + 1} of ${plates.length} · Click the tabs above to switch evidence, or click the image to zoom in.</p>
     `;
   }
 
@@ -1234,15 +1339,43 @@ export function createDiurnalNoFactoryChart(timelines) {
     leg.append("line").attr("x1", 232).attr("x2", 250).attr("y1", 0).attr("y2", 0).attr("stroke", CYC).attr("stroke-width", 2.3);
     leg.append("text").attr("x", 255).attr("y", 3.5).attr("font-size", 9.8).attr("font-weight", 700).attr("fill", CYC).text("Full-Day Rice Paddies (No Urban)");
 
-    chartDiv.append(svg.node());
-
-    noteEl.innerHTML = metric === "hfx_urb"
-      ? `Over East Bandung's urban factory pixels, replacing metal roofs with flooded rice paddies cuts peak dry roof heating by 66% (303 down to 102 W/m²).`
+    // Interactive hover crosshair comparing Real World vs Full-Day Rice Paddies
+    const dCur = svg.append("line").attr("y1", m.top).attr("y2", height - m.bottom)
+      .attr("stroke", INK).attr("stroke-width", 1).attr("stroke-dasharray", "3,2").style("opacity", 0);
+    const dDotC = svg.append("circle").attr("r", 4.5).attr("fill", HOT).attr("stroke", "#fff").attr("stroke-width", 1.5).style("opacity", 0);
+    const dDotN = svg.append("circle").attr("r", 4.5).attr("fill", CYC).attr("stroke", "#fff").attr("stroke-width", 1.5).style("opacity", 0);
+    const defaultNote = metric === "hfx_urb"
+      ? `Over East Bandung's built-up urban and industrial pixels, replacing metal roofs with flooded rice paddies cuts peak dry roof heating by 66% (303 down to 102 W/m²). Hover anywhere to inspect 15-minute values.`
       : metric === "lh_urb"
-        ? `Instead of baking the air with dry heat, flooded rice paddies put up to 573 W/m² into evaporation (latent heat), more than 10× higher than corrugated metal roofs (54 W/m²).`
+        ? `Instead of baking the air with dry heat, flooded rice paddies put up to 573 W/m² into evaporation (latent heat), more than 10× higher than corrugated metal roofs (54 W/m²). Hover anywhere to inspect.`
         : metric === "t2m"
-          ? `Right at 15:00 WIB (just before the 15:30 WIB outbreak), the valley floor around Rancaekek stays 3.9 °C cooler without factories (25.2 °C vs. 29.1 °C).`
-          : `Shaded bars show 15-minute basin rainfall. Removing factories all day trims the 15:45 WIB peak updraft by 17% (30.9 → 25.6 m/s) and cuts peak storm rain by 35% (13.7 → 9.0 mm/h).`;
+          ? `Right at 15:00 WIB (just before the 15:30 WIB outbreak), the valley floor around Rancaekek stays 3.9 °C cooler without urban surfaces (25.2 °C vs. 29.1 °C). Hover anywhere to inspect.`
+          : `Shaded bars show 15-minute basin rainfall. Removing built-up surfaces all day trims the 15:45 WIB peak updraft by 17% (30.9 → 25.6 m/s) and cuts peak storm rain by 35% (13.7 → 9.0 mm/h). Hover anywhere to inspect.`;
+    const dUnit = metric === "t2m" ? " °C" : metric === "w_max" ? " m/s" : " W/m²";
+
+    svg.append("rect").attr("x", m.left).attr("y", m.top)
+      .attr("width", width - m.left - m.right).attr("height", height - m.top - m.bottom)
+      .attr("fill", "transparent").style("cursor", "crosshair")
+      .on("mousemove", (ev) => {
+        const [mx] = d3.pointer(ev);
+        const hr = Math.max(3.0, Math.min(9.5, x.invert(mx)));
+        const cPt = ctrl.reduce((a, b) => Math.abs(b.hour - hr) < Math.abs(a.hour - hr) ? b : a);
+        const nPt = nf.reduce((a, b) => Math.abs(b.hour - hr) < Math.abs(a.hour - hr) ? b : a);
+        const vC = getVal(cPt), vN = getVal(nPt);
+        const diff = vN - vC;
+        dCur.attr("x1", x(cPt.hour)).attr("x2", x(cPt.hour)).style("opacity", 1);
+        dDotC.attr("cx", x(cPt.hour)).attr("cy", y(vC)).style("opacity", 1);
+        dDotN.attr("cx", x(nPt.hour)).attr("cy", y(vN)).style("opacity", 1);
+        noteEl.innerHTML = `<strong>${utcToWib(cPt.hour)} WIB:</strong> Real World <b style="color:${HOT};">${vC.toFixed(1)}${dUnit}</b> vs. Rice Paddies <b style="color:${CYC};">${vN.toFixed(1)}${dUnit}</b> (<b>${diff >= 0 ? "+" : ""}${diff.toFixed(1)}${dUnit}</b>)`
+          + (metric === "w_max" ? ` · Rain: ${cPt.rain_mmh.toFixed(1)} vs. ${nPt.rain_mmh.toFixed(1)} mm/h` : "");
+      })
+      .on("mouseleave", () => {
+        dCur.style("opacity", 0); dDotC.style("opacity", 0); dDotN.style("opacity", 0);
+        noteEl.innerHTML = defaultNote;
+      });
+
+    chartDiv.append(svg.node());
+    noteEl.innerHTML = defaultNote;
   }
 
   head.querySelectorAll("button[data-m]").forEach(b => {
@@ -1338,6 +1471,10 @@ export function createForecastUncertaintyChart(timelines) {
   subRow.append(cycSeg, statusPill);
 
   const chartDiv = document.createElement("div");
+  const hoverBox = document.createElement("div");
+  hoverBox.className = "reading-box";
+  hoverBox.style.marginTop = "0.5rem";
+  hoverBox.innerHTML = "<strong>Hover across the chart</strong> to inspect exact WeatherNext 3 percentiles, WRF Control, UKMO 10 km, and all 5 ensemble runs at any time.";
   const legDiv = document.createElement("div");
   legDiv.className = "slice-legend";
   legDiv.style.marginTop = "0.45rem";
@@ -1433,6 +1570,27 @@ export function createForecastUncertaintyChart(timelines) {
           .text(`WeatherNext 3 peak spread (p10 to p90): ${spread} °C (${wnPeak.t2m_p10.toFixed(1)} to ${wnPeak.t2m_p90.toFixed(1)} °C)`);
       }
 
+      // Hover crosshair for Heat Spread view
+      const fCur = svg.append("line").attr("y1", m.top).attr("y2", height - m.bottom)
+        .attr("stroke", INK).attr("stroke-width", 1).attr("stroke-dasharray", "3,2").style("opacity", 0);
+      const nearPt = (arr, hr) => arr && arr.length ? arr.reduce((a, b) => Math.abs(b.hour - hr) < Math.abs(a.hour - hr) ? b : a) : null;
+      svg.append("rect").attr("x", m.left).attr("y", m.top)
+        .attr("width", width - m.left - m.right).attr("height", height - m.top - m.bottom)
+        .attr("fill", "transparent").style("cursor", "crosshair")
+        .on("mousemove", (ev) => {
+          const [mx] = d3.pointer(ev);
+          const hr = Math.max(0, Math.min(12, x.invert(mx)));
+          fCur.attr("x1", x(hr)).attr("x2", x(hr)).style("opacity", 1);
+          const wPt = nearPt(wn, hr), cPt = nearPt(wrf, hr), uPt = nearPt(ukmo, hr);
+          const lhnPt = (p3c.pardig_lhn?.complete && hr >= 5) ? nearPt(p3c.pardig_lhn.series, hr) : null;
+          hoverBox.innerHTML = `<strong>${utcToWib(hr)} WIB:</strong> `
+            + (wPt ? `WeatherNext 3 <b style="color:${CYC};">${wPt.t2m.toFixed(1)} °C</b> (p10–p90: ${wPt.t2m_p10.toFixed(1)}–${wPt.t2m_p90.toFixed(1)} °C) · ` : "")
+            + (cPt ? `WRF Control <b style="color:${HOT};">${cPt.t2m.toFixed(1)} °C</b> · ` : "")
+            + (uPt ? `UKMO 10 km <b style="color:#b07b00;">${uPt.t2m.toFixed(1)} °C</b>` : "")
+            + (lhnPt ? ` · PARDIG-LHN <b style="color:#2a7b4f;">${lhnPt.t2m.toFixed(1)} °C</b>` : "");
+        })
+        .on("mouseleave", () => fCur.style("opacity", 0));
+
       legDiv.innerHTML = `
         <span class="sl-leg-lbl"><b style="color:${CYC}">Blue band:</b> WeatherNext 3 p10 to p90</span>
         <span class="sl-leg-sep">|</span>
@@ -1522,6 +1680,32 @@ export function createForecastUncertaintyChart(timelines) {
       svg.append("text").attr("x", m.left + (width - m.left - m.right) / 2).attr("y", height - 5)
         .attr("text-anchor", "middle").attr("font-size", 10).attr("fill", INK2).text("Local Time (WIB, Afternoon Convective Window)");
 
+      // Hover crosshair for Storm Updraft & Rain Spread view
+      const sCur = svg.append("line").attr("y1", m.top).attr("y2", height - m.bottom)
+        .attr("stroke", INK).attr("stroke-width", 1).attr("stroke-dasharray", "3,2").style("opacity", 0);
+      const nearS = (arr, hr) => arr && arr.length ? arr.reduce((a, b) => Math.abs(b.hour - hr) < Math.abs(a.hour - hr) ? b : a) : null;
+      const shortNames = { pardig_lhn: "LHN", ens_warm_moist: "Warm+Moist", ens_cool_dry: "Cool+Dry", ens_east_inflow: "East", ens_west_inflow: "West" };
+      svg.append("rect").attr("x", m.left).attr("y", m.top)
+        .attr("width", width - m.left - m.right).attr("height", height - m.top - m.bottom)
+        .attr("fill", "transparent").style("cursor", "crosshair")
+        .on("mousemove", (ev) => {
+          const [mx] = d3.pointer(ev);
+          const hr = Math.max(5.0, Math.min(9.5, x.invert(mx)));
+          sCur.attr("x1", x(hr)).attr("x2", x(hr)).style("opacity", 1);
+          const cPt = nearS(wrf, hr), pgPt = nearS(pardig, hr);
+          const memParts = memberOrder
+            .filter(k => p3c[k]?.complete && p3c[k].series?.length)
+            .map(k => {
+              const mp = nearS(p3c[k].series, hr);
+              return `<b style="color:${memberColors[k]};">${shortNames[k]}:</b> ${mp.w_max.toFixed(1)}`;
+            });
+          hoverBox.innerHTML = `<strong>${utcToWib(hr)} WIB (Updraft m/s):</strong> `
+            + (cPt ? `<b style="color:${HOT};">CTRL:</b> ${cPt.w_max.toFixed(1)} · ` : "")
+            + memParts.join(" · ")
+            + (pgPt ? ` · <b style="color:${CYC};">PARDIG Rain:</b> ${pgPt.rain_mmh.toFixed(1)} mm/h` : "");
+        })
+        .on("mouseleave", () => sCur.style("opacity", 0));
+
       legDiv.innerHTML = `
         <span class="sl-leg-lbl"><b style="color:${HOT}">Red line:</b> WRF 1 km Control (30.9 m/s)</span>
         <span class="sl-leg-sep">|</span>
@@ -1545,6 +1729,6 @@ export function createForecastUncertaintyChart(timelines) {
   });
 
   render();
-  card.append(head, subRow, chartDiv, legDiv);
+  card.append(head, subRow, chartDiv, hoverBox, legDiv);
   return card;
 }
