@@ -648,13 +648,12 @@ def export_vertical_slices():
     # PART 1: WRF 111 m Valley N->S Transect (Mt. Manglayang -> Rancaekek -> South Sawah)
     # ------------------------------------------------------------------
     z_grid_km = np.round(np.linspace(0.65, 7.65, 29), 2)  # 29 vertical levels (250 m spacing, MSL)
+    nf_diurnal_d05 = Path("/home/bennyistanto/wrf_runs/nofactory_diurnal/wrf_d05_111m_les")
+    nf_folder = str(nf_diurnal_d05) if len(list(nf_diurnal_d05.glob("wrfout_d01_*"))) >= 30 else "/home/bennyistanto/wrf_runs/les_nofactory/wrf_d05_111m_les"
     wrf_scenarios = {
         "ctrl": "/home/bennyistanto/wrf_runs/les_ctrl/wrf_d05_111m_les",
-        "nofactory": "/home/bennyistanto/wrf_runs/les_nofactory/wrf_d05_111m_les",
+        "nofactory": nf_folder,
     }
-    nf_diurnal_d05 = Path("/home/bennyistanto/wrf_runs/nofactory_diurnal/wrf_d05_111m_les")
-    if len(list(nf_diurnal_d05.glob("wrfout_d01_*"))) >= 30:
-        wrf_scenarios["nofactory_diurnal"] = str(nf_diurnal_d05)
 
     # Identify exact column passing through Rancaekek (107.756 E) and Mt. Manglayang slope
     f_ref = sorted(glob.glob(f"{wrf_scenarios['ctrl']}/wrfout_d01_*"))[0]
@@ -683,7 +682,7 @@ def export_vertical_slices():
         "lu": lu_line,
         "landmarks": [
             {"name": "Mt. Manglayang Slope", "x_km": float(dist_km[j_mang]), "h_m": float(terrain_m[j_mang])},
-            {"name": "Rancaekek Factories", "x_km": float(dist_km[j_rck_pos]), "h_m": float(terrain_m[j_rck_pos])},
+            {"name": "East Bandung Urban Belt", "x_km": float(dist_km[j_rck_pos]), "h_m": float(terrain_m[j_rck_pos])},
             {"name": "South Rice Paddies", "x_km": float(dist_km[-7]), "h_m": float(terrain_m[-7])},
         ],
         "times": [],
