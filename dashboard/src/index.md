@@ -123,7 +123,7 @@ const plateUrls = {
       <button type="button" class="ss-pill" data-mode="cm1" data-scen="coolsawah" aria-pressed="false">25 m Core · Cool Sawah</button>
     </div>
   </div>
-  <p class="ss-note" id="ss-note">Switching scenarios updates the 4 simulated cards below, the 3D Explorer, the Volcanic Bowl profile, and the 2D Vertical Slicer together. Satellite cards (Himawari-9, Sentinel-1) show fixed observations, and comparison charts in Sections 3 to 7 plot all runs side by side.</p>
+  <p class="ss-note" id="ss-note">Switching scenarios updates the 4 simulated cards below, the model audit note, the 3D Explorer, the Volcanic Bowl profile, and the 2D Vertical Slicer together. Satellite cards (Himawari-9, Sentinel-1) show fixed observations, and comparison charts in Sections 3 to 7 plot all runs side by side.</p>
 </div>
 
 <div class="answer-strip" id="answer-strip">
@@ -159,13 +159,13 @@ const plateUrls = {
   </div>
 </div>
 
-<details class="track-note-banner">
+<details class="track-note-banner" id="track-note-banner">
   <summary>
-    <span class="tn-title">Transparent model audit: Simulated track vs. Observed ITB swath</span>
+    <span class="tn-title" id="tn-title">Transparent model audit (Real World · ERA5): Free-running track vs. Observed ITB swath</span>
     <span class="tn-cue">Click to show / hide</span>
   </summary>
-  <div class="tn-body">
-    Starting a 3D WRF simulation requires a complete vertical column (~37 pressure levels + 4 soil layers), making <b>25 km ERA5</b> the only complete open historical dataset for February 2024 (<b>WeatherNext 3 0.05°</b> and historical <b>UKMO 10 km</b> only expose surface or limited fields). On the 3D terrain below, the <b>yellow corridor</b> shows <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB's real field damage swath</a> (<b>NW → SE</b> from Sayang across PT. Kahatex to Borma Rancaekek). In the <b>Free-Running ERA5</b> mode, mid-level 700 hPa winds blew SE → NW in both ERA5 (5.9 m/s) and NOAA GFS 0.25° (2.9 m/s), so the free-running storm drifted <b>ESE → WNW</b> 2 to 4 km west of PT. Kahatex (a Thompson <code>mp_physics = 8</code> test also drifted westward 8.1 km south). Switch the <b>What-If Experiment</b> dropdown to <b>Obs-Guided · PT. Kahatex Corridor (0.9 km)</b> to explore the observation-guided 111 m WRF-LES run, where restoring pre-15:30 WIB clear-sky valley warmth and observed NW → SE mid-level flanking-line steering locks the clockwise vortex within <b>0.88 km of PT. Kahatex</b> and walks it <b>NW → SE</b> directly alongside ITB's yellow swath.
+  <div class="tn-body" id="tn-body">
+    Starting a 3D WRF simulation requires a complete vertical column (~37 pressure levels + 4 soil layers), making <b>25 km ERA5</b> the only complete open historical dataset for February 2024 (<b>WeatherNext 3 0.05°</b> and historical <b>UKMO 10 km</b> only expose surface or limited fields). On the 3D terrain below, the <b>yellow corridor</b> shows <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB's real field damage swath</a> (<b>NW → SE</b> from Sayang across PT. Kahatex to Borma Rancaekek). In the <b>Free-Running ERA5</b> mode, mid-level 700 hPa winds blew SE → NW in both ERA5 (5.9 m/s) and NOAA GFS 0.25° (2.9 m/s), so the free-running storm drifted <b>ESE → WNW</b> 2 to 4 km west of PT. Kahatex (a Thompson <code>mp_physics = 8</code> test also drifted westward 8.1 km south). Switch the <b>Active Scenario</b> bar above (or the 3D Explorer dropdown) to <b>Obs-Guided · PT. Kahatex</b> to inspect the observation-guided 111 m WRF-LES reconstruction walking <b>NW → SE</b> right alongside ITB's yellow swath.
   </div>
 </details>
 
@@ -184,6 +184,8 @@ const CARD_PROFILES = {
     track: { k: "Simulated Ground Track", v: "6.9 km", cls: "cyc", l: "Mature touchdown path from <b>15:30 to 15:50 WIB</b> in the free-running 111 m model (drifts ESE → WNW 2 to 4 km west of PT. Kahatex under 700 hPa flow)." },
     dp: { k: "Core Suction Drop", v: "−15.2 hPa", cls: "hot", l: "Air-pressure drop inside the 25 m core (−0.50 hPa at 111 m), roughly equal to shooting up <b>135 meters in an elevator in one second</b>." },
     drv: { k: "Two Local Drivers", v: "Match + Fuel", cls: "", l: "<b>Volcanoes were the match</b> (mandatory for initial spin). <b>Built-up urban heat was the fuel</b> (boosting gusts and sustaining the funnel 7.4× longer)." },
+    auditTitle: "Transparent model audit (Real World · ERA5): Free-running track vs. Observed ITB swath",
+    auditBody: 'Starting a 3D WRF simulation requires a complete vertical column (~37 pressure levels + 4 soil layers), making <b>25 km ERA5</b> the only complete open historical dataset for February 2024 (<b>WeatherNext 3 0.05°</b> and historical <b>UKMO 10 km</b> only expose surface or limited fields). On the 3D terrain below, the <b>yellow corridor</b> shows <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB\'s real field damage swath</a> (<b>NW → SE</b> from Sayang across PT. Kahatex to Borma Rancaekek). In this <b>Free-Running ERA5</b> baseline, mid-level 700 hPa winds blew SE → NW in both ERA5 (5.9 m/s) and NOAA GFS 0.25° (2.9 m/s), so the storm drifted <b>ESE → WNW</b> 2 to 4 km west of PT. Kahatex (a Thompson <code>mp_physics = 8</code> test also drifted westward 8.1 km south). Switch to <b>Obs-Guided · PT. Kahatex</b> above to inspect the observation-guided 111 m WRF-LES replay walking <b>NW → SE</b> directly alongside ITB\'s yellow swath.',
   },
   "wrf:obs_guided": {
     tag: "Obs-Guided · Kahatex",
@@ -191,6 +193,8 @@ const CARD_PROFILES = {
     track: { k: "Distance to PT. Kahatex", v: "0.88 km", cls: "cyc", l: "Mature clockwise core locks within <b>880 m of PT. Kahatex</b> at 15:42 WIB and glides <b>NW → SE</b> from Sayang across PT. Gistex and PT. Kahatex (15:38 to 15:58 WIB)." },
     dp: { k: "Core Suction Drop", v: "−11.4 hPa", cls: "hot", l: "Central pressure drop in the 25 m translating NW → SE core with ground drag (−0.46 hPa at 111 m), lifting corrugated roof bays." },
     drv: { k: "Corridor Spin Boost", v: "+70% spin", cls: "cyc", l: "Restoring clear-sky pre-15:30 WIB valley warmth &amp; NW → SE steering boosts PT. Kahatex corridor spin to <b>0.0879 s⁻¹</b> and updrafts to <b>37.8 m/s</b>." },
+    auditTitle: "Transparent model audit (Obs-Guided · NW → SE): How this replay locks onto PT. Kahatex",
+    auditBody: 'This <b>Obs-Guided 111 m WRF-LES</b> run keeps the exact same 30 m volcanoes and 10 m WorldCover inside full 3D Navier–Stokes physics while transparently correcting two pre-storm biases found in the free-running ERA5 baseline: (1) shifting the <b>1.5 to 5.5 km steering layer</b> to match <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB\'s observed ~11 to 14 km/h NW → SE flanking-line motion</a> while leaving 0 to 500 m valley flow untouched, (2) restoring clear-sky pre-15:30 WIB warmth over prematurely cooled PT. Kahatex (23.6 → 27.1 °C), and (3) seeding a gentle warm-moist trigger NW of Desa Sayang. The clockwise vortex locks within <b>0.88 km of PT. Kahatex</b> (+70% corridor spin, 37.8 m/s updraft) and marches <b>NW → SE</b> right alongside ITB\'s yellow swath. Treat this as a guided physical reconstruction rather than an unassisted forecast.',
   },
   "wrf:nofactory": {
     tag: "What If: Rice Paddies",
@@ -198,6 +202,8 @@ const CARD_PROFILES = {
     track: { k: "Extreme Updraft Cores", v: "0 cores", cls: "cyc", l: "<b>100% eliminated</b> (4 → 0 extreme UH ≤ −100 cores), strong clockwise cells drop <b>−83%</b> (316 → 55), and severe spin cells drop <b>−71%</b> (142 → 41)." },
     dp: { k: "15:00 WIB Valley Cooling", v: "−3.9 °C", cls: "cyc", l: "Valley floor stays <b>3.9 °C cooler</b> (25.2 vs. 29.1 °C) right before storm onset; 111 m core suction weakens to −0.22 hPa and peak updraft drops <b>−38%</b>." },
     drv: { k: "Surface Energy Switch", v: "−66% HFX", cls: "cyc", l: "Dry roof heating drops <b>303 → 102 W/m²</b> while evaporative cooling jumps more than <b>10×</b> (54 → 573 W/m²), starving the storm of shallow heat fuel." },
+    auditTitle: "Transparent model audit (What If: Rice Paddies): Full-day 6.5 h counterfactual setup",
+    auditBody: 'In this counterfactual experiment, East Bandung\'s entire 10 m ESA WorldCover built-up urban and industrial corridor is digitally replaced with flooded rice paddies (<em>sawah</em>) from morning sunshine onward (<b>10:00 to 16:30 WIB</b> across the nested <code>1 km → 333 m → 111 m</code> WRF-LES cascade), under identical ERA5 weather and 30 m volcanic mountains. Cutting morning dry roof heating by <b>−66%</b> and cooling the 15:00 WIB valley floor by <b>−3.9 °C</b> slashes 111 m gusts by <b>−54%</b> (75 → 35 km/h) and eliminates all extreme rotating-updraft cores (4 → 0). <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB\'s yellow damage swath</a> stays overlaid on the 3D terrain strictly as a real-world location reference.',
   },
   "wrf:flatcaldera": {
     tag: "What If: Flattened",
@@ -205,6 +211,8 @@ const CARD_PROFILES = {
     track: { k: "Saddle Vortex Spin", v: "−34% spin", cls: "cyc", l: "Lowering surrounding volcanoes by 50% cuts mountain-saddle spin by <b>−33.9%</b> and pushes rotating cells off the Rancaekek corridor." },
     dp: { k: "Null Control Suction", v: "−1.4 hPa", cls: "cyc", l: "Without the caldera wind-shear boundary (CM1 flat-ground null), suction collapses from −15.2 to <b>−1.39 hPa</b> and spin drops <b>−99.9%</b> (0.0028 s⁻¹)." },
     drv: { k: "Volcanic Match Verdict", v: "Mandatory", cls: "hot", l: "Even with 3,022 J/kg of afternoon CAPE, <b>no whirlwind forms</b> on flat terrain. Bandung's volcanic bowl is the required match that starts ground rotation." },
+    auditTitle: "Transparent model audit (What If: Flattened Volcanoes): Terrain ablation vs. Observed swath",
+    auditBody: 'This terrain counterfactual halves volcanic relief above the 675 m basin floor (lowering Mt. Manglayang from 1,818 m to ~1,280 m) while keeping 10 m built-up urban surfaces and ERA5 atmospheric forcing unchanged. Halving the volcanic wall cuts mountain-saddle spin by <b>−33.9%</b>, shrinks strong-wind coverage by <b>−35.0%</b>, and shifts rotating cells off the Rancaekek corridor. Removing the volcanic wind-shear boundary completely in the companion CM1 flat-ground null test cuts spin by <b>−99.9%</b> (18 km/h peak). <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB\'s yellow swath</a> stays on the map as a geographic reference.',
   },
   "cm1:ctrl": {
     tag: "25 m Core · Real World",
@@ -212,6 +220,8 @@ const CARD_PROFILES = {
     track: { k: "Resolved Funnel Core", v: "~150 m", cls: "cyc", l: "At 25 m grid spacing, 6 grid cells span the eye: vertical spin jumps <b>730×</b> (4.46 s⁻¹) and the funnel reaches <b>2.9 km</b> tall." },
     dp: { k: "25 m Core Suction", v: "−15.2 hPa", cls: "hot", l: "Sharp vacuum inside the eye (equal to rising <b>135 m in one second</b>), generating intense upward lift on corrugated factory roofs." },
     drv: { k: "Sustained Lifespan", v: "7.4× longer", cls: "hot", l: "Shallow 0 to 3 km urban heat keeps the free-evolving funnel intact <b>7.4× longer</b> after minute 11 than cool rice-paddy air." },
+    auditTitle: "Transparent model audit (25 m Core · Real World): Idealized storm-locked vortex microscope",
+    auditBody: 'Unlike the 20 km geographic valley view, this <b>25 m CM1 cube</b> is a storm-locked <code>4 × 4 km</code> vortex-core microscope initialized with the validated 681 m East Bandung pre-storm sounding (3,022 J/kg CAPE, CIN = 0) and caldera low-level shear. Zooming to 25 m resolves the ~150 m multi-vortex wall without 111 m grid smearing (<b>136 km/h</b> EF0/EF1 gusts, <b>−15.2 hPa</b> suction). In a companion 25 m moving-frame test adding <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB\'s 15 km/h NW → SE ground speed</a>, peak gusts reach <b>124.8 km/h</b> with a <b>+30.7 km/h</b> stronger northeast (PT. Kahatex) flank.',
   },
   "cm1:coolsawah": {
     tag: "25 m Core · Cool Sawah",
@@ -219,6 +229,8 @@ const CARD_PROFILES = {
     track: { k: "Severe Swath Squares", v: "0 squares", cls: "cyc", l: "<b>100% of severe swath squares eliminated</b> (20 → 0 cells ≥ 105 km/h), and funnel height collapses from 2.9 km down to <b>1.8 km</b>." },
     dp: { k: "25 m Core Suction", v: "−11.7 hPa", cls: "cyc", l: "Central pressure drop weakens from −15.2 down to <b>−11.69 hPa</b>, with mixed-phase graupel falling by <b>−99.8%</b> in the 50 m core test." },
     drv: { k: "Rapid Dissipation", v: "7.4× faster", cls: "cyc", l: "Once initial forcing ends at minute 11, cool paddy inflow undercuts the funnel and causes it to rope out and collapse <b>7.4× faster</b>." },
+    auditTitle: "Transparent model audit (25 m Core · Cool Sawah): Removing shallow 0 to 3 km urban heat",
+    auditBody: 'This idealized <code>4 × 4 km</code> <b>25 m CM1 counterfactual</b> preserves the exact same caldera wind-shear match as <b>25 m Core · Real World</b>, but replaces the warm urban lowest 3 km boundary layer with cooler irrigated rice-paddy air (<b>−2.5 °C</b>). Peak clockwise spin drops <b>−55%</b>, gusts fall from <b>136 to 112 km/h</b>, all <b>20 severe swath squares</b> (≥ 105 km/h) vanish, funnel height shrinks from 2.9 km to <b>1.8 km</b>, and the vortex decays <b>7.4× faster</b> once initial lift stops at minute 11.',
   },
 };
 
@@ -239,6 +251,10 @@ function updateTopCards(mode, scenario) {
   setTile("card-track", prof.track);
   setTile("card-dp", prof.dp);
   setTile("card-driver", prof.drv);
+  const tnTitle = document.getElementById("tn-title");
+  const tnBody = document.getElementById("tn-body");
+  if (tnTitle && prof.auditTitle) tnTitle.textContent = prof.auditTitle;
+  if (tnBody && prof.auditBody) tnBody.innerHTML = prof.auditBody;
   document.querySelectorAll("#scenario-sync-bar .ss-pill").forEach(btn => {
     const match = btn.dataset.mode === mode && btn.dataset.scen === scenario;
     btn.setAttribute("aria-pressed", match ? "true" : "false");
