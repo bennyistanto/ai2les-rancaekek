@@ -310,7 +310,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   const foot = document.createElement("div");
   foot.className = "screen-foot";
   foot.innerHTML = `
-    <span><strong>References:</strong> Visuals tuned to Rancaekek footage (<a href="https://www.youtube.com/watch?v=Vv5r7SxFx5o" target="_blank" rel="noopener">BBC</a> · <a href="https://www.youtube.com/watch?v=9_ZCK_kYwHY" target="_blank" rel="noopener">Kompas</a> · <a href="https://www.google.com/maps/place/PT.+KAHATEX/@-6.961347,107.7926873,17z" target="_blank" rel="noopener">PT Kahatex Maps</a>) · Observed yellow swath from <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB Field Survey (25 Feb 2024)</a>.</span>
+    <span><strong>Visual scale &amp; references:</strong> Funnel width (~3× in valley view) and terrain height (~1.8×) are visually enlarged for readability across 23 km (true core ~150 m) · Footage (<a href="https://www.youtube.com/watch?v=Vv5r7SxFx5o" target="_blank" rel="noopener">BBC</a> · <a href="https://www.youtube.com/watch?v=9_ZCK_kYwHY" target="_blank" rel="noopener">Kompas</a> · <a href="https://www.google.com/maps/place/PT.+KAHATEX/@-6.961347,107.7926873,17z" target="_blank" rel="noopener">PT Kahatex</a>) · Yellow swath: <a href="https://itb.ac.id/berita/kejadian-di-rancaekek-tornado-atau-puting-beliung-ini-kata-pakar-sains-atmosfer-itb/60394" target="_blank" rel="noopener">ITB Survey</a>.</span>
     <span style="font-size:0.78rem;">Scroll down for 7 interactive chapters ↓</span>
   `;
   screen.appendChild(foot);
@@ -332,11 +332,18 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
 
   // True storm-following Lagrangian tracker (anchors on peak cyclonic core and tracks backward/forward within <= 3 km/step)
   function computeWrfTrack(frames, scenario) {
-    // 1. Find the true mature peak frame (between 08:40 and 08:56 UTC)
+    const isObs = scenario === "obs_guided";
+    // 1. Find the true mature peak frame
+    const iStart = isObs ? 19 : 15;
+    const iEnd = isObs ? Math.min(23, frames.length - 1) : Math.min(25, frames.length - 1);
     let pIdx = Math.min(21, frames.length - 1);
     let bestS = -1;
-    for (let i = 15; i <= Math.min(25, frames.length - 1); i++) {
-      if (frames[i].max_cyc > bestS) { bestS = frames[i].max_cyc; pIdx = i; }
+    for (let i = iStart; i <= iEnd; i++) {
+      const f = frames[i];
+      const s = isObs
+        ? Math.max(0, ...f.vort.filter(v => v[3] < -0.025 && Math.hypot(v[0] - 2.8, v[1] + 0.6) <= 2.2).map(v => -v[3]))
+        : f.max_cyc;
+      if (s > bestS) { bestS = s; pIdx = i; }
     }
 
     const findNear = (f, cx, cy, maxR) => {
@@ -345,25 +352,33 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         .sort((a, b) => a[3] - b[3]);
       if (!cyc.length) return null;
       const top = cyc[0];
-      const cl = cyc.filter(v => Math.hypot(v[0] - top[0], v[1] - top[1]) <= 2.2).slice(0, 16);
+      const cl = cyc.filter(v => Math.hypot(v[0] - top[0], v[1] - top[1]) <= 1.8).slice(0, 16);
       let sx = 0, sy = 0, sw = 0;
       for (const v of cl) { const w = v[3] * v[3]; sx += v[0] * w; sy += v[1] * w; sw += w; }
       return { x: sx / sw, y: sy / sw, strength: Math.abs(top[3]) };
     };
 
     const raw = new Array(frames.length);
-    // Anchor at peak frame (preferring the Rancaekek western basin core x < 0 if present)
-    raw[pIdx] = findNear(frames[pIdx], -6.0, 2.2, 5.5) || findNear(frames[pIdx], null, null, 99) || { x: -6.0, y: 2.2, strength: 0.05 };
+    // Anchor at mature touchdown frame: PT. Gistex->Kahatex core (+2.83, -0.61) at 15:48 WIB for obs_guided
+    raw[pIdx] = isObs
+      ? (findNear(frames[pIdx], 2.8, -0.6, 2.0) || { x: 2.83, y: -0.61, strength: 0.064 })
+      : (findNear(frames[pIdx], -6.0, 2.2, 5.5) || findNear(frames[pIdx], null, null, 99) || { x: -6.0, y: 2.2, strength: 0.05 });
 
+    const stepR = isObs ? 1.5 : 3.2;
     // Track backward smoothly (pIdx-1 -> 0)
     for (let i = pIdx - 1; i >= 0; i--) {
       const prev = raw[i + 1];
-      raw[i] = findNear(frames[i], prev.x, prev.y, 3.2) || { x: prev.x + 0.42, y: prev.y - 0.14, strength: Math.max(0.015, frames[i].max_cyc) };
+      const hit = findNear(frames[i], prev.x, prev.y, stepR);
+      // For obs_guided, enforce continuous NW -> SE Lagrangian continuity (reject unrelated eastern foothill cells)
+      const validObs = hit && (!isObs || (hit.x <= prev.x + 0.35 && hit.y >= prev.y - 0.35));
+      raw[i] = validObs ? hit : { x: prev.x + (isObs ? -0.22 : 0.42), y: prev.y + (isObs ? 0.14 : -0.14), strength: Math.max(0.015, frames[i].max_cyc) };
     }
     // Track forward smoothly (pIdx+1 -> end)
     for (let i = pIdx + 1; i < frames.length; i++) {
       const prev = raw[i - 1];
-      raw[i] = findNear(frames[i], prev.x, prev.y, 3.2) || { x: prev.x - 0.35, y: prev.y + 0.12, strength: Math.max(0.015, frames[i].max_cyc) };
+      const hit = findNear(frames[i], prev.x, prev.y, stepR);
+      const validObs = hit && (!isObs || (hit.x >= prev.x - 0.25 && hit.y <= prev.y + 0.35));
+      raw[i] = validObs ? hit : { x: prev.x + (isObs ? 0.22 : -0.35), y: prev.y + (isObs ? -0.12 : 0.12), strength: Math.max(0.015, frames[i].max_cyc) };
     }
 
     // 3-pass Gaussian smoothing so tornado glides organically with zero erratic jitter!
@@ -782,8 +797,8 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         sCurve * 0.35 + swayZ * (1 - d.u) + Math.sin(orbAng) * rCore * d.wobbleR
       );
 
-      // Broad ragged diameter — wider at cloud collar, ragged stovepipe/column in middle!
-      const puffDia = rCore * (2.5 + 1.1 * Math.pow(d.u, 1.3)) * d.sizeJitter;
+      // Slender ragged diameter — wider at cloud collar, realistic stovepipe/column in middle
+      const puffDia = rCore * (2.15 + 0.95 * Math.pow(d.u, 1.3)) * d.sizeJitter;
       spr.scale.set(puffDia, puffDia * 0.88, 1);
       spr.material.rotation += d.rotSpd * spinRate;
 
@@ -1149,7 +1164,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   }
   rebuildAdminLayer("ctrl");
 
-  const wrfFunnel = buildVolumetricTornado(0.30, 1.45, 5.2, 32, 85);
+  const wrfFunnel = buildVolumetricTornado(0.18, 0.90, 4.6, 32, 85);
   wrfGroup.add(wrfFunnel);
 
   let wrfPastTube = null;
@@ -1270,7 +1285,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     cm1Group.add(ring);
   }
 
-  const cm1Funnel = buildVolumetricTornado(0.45, 2.35, 9.6, 36, 110);
+  const cm1Funnel = buildVolumetricTornado(0.38, 1.75, 9.2, 36, 110);
   cm1Group.add(cm1Funnel);
   let cm1PastTube = null;
 
@@ -1528,8 +1543,9 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     selScenario.innerHTML = "";
     if (mode === "wrf") {
       const names = {
-        ctrl: "Real World · Volcanoes + Urban Belt",
-        nofactory: "What If? Urban & Factories Replaced by Rice Paddies",
+        ctrl: "Real World · Free-Running ERA5",
+        obs_guided: "Obs-Guided · PT. Kahatex Corridor (0.9 km)",
+        nofactory: "What If? Full-Day Rice Paddies (No Urban Belt)",
         nofactory_diurnal: "What If? Full-Day Rice Paddies (No Urban Belt)",
         flatcaldera: "What If? Volcanoes Flattened by 50%",
       };
@@ -1549,7 +1565,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         <div class="leg-row"><span class="sw" style="background:#26292e;"></span>Airborne Roofing Debris (Seng) &amp; Mist Skirt</div>
         <div class="leg-row"><span class="sw" style="background:#cbd5e1;border:1px solid #64748b;"></span>3D Storm Clouds &amp; Wispy Rain Curtains</div>
         <div class="leg-row"><span class="sw" style="background:rgba(14,165,233,0.45);border:1.5px solid #0284c7;"></span>Rain-Cooled Cold Pool &amp; Gust Front (ΔT &le; −1.5 °C)</div>
-        <div class="leg-row"><span class="sw ring-sw" style="border-color:#a2431a;"></span>Simulated WRF Core &amp; Path (ESE → WNW)</div>
+        <div class="leg-row"><span class="sw ring-sw" style="border-color:#a2431a;"></span>Simulated WRF Core &amp; Ground Path</div>
         <div class="leg-row"><span class="sw" style="background:rgba(250,204,21,0.65);border:1.5px solid #ca8a04;"></span>Observed ITB Damage Swath (NW → SE · 4 km)</div>
         <hr class="leg-divider" />
         <h4>Ground, Land Cover &amp; BIG Borders</h4>
@@ -1558,6 +1574,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         <div class="leg-row"><span class="sw" style="background:#2b5c38;"></span>Volcanic Mountain Forest</div>
         <div class="leg-row"><span class="sw" style="background:#f59e0b;height:3px;"></span>Kabupaten / Kota Border (BIG)</div>
         <div class="leg-row"><span class="sw" style="background:#e2e8f0;height:2px;border:1px solid #94a3b8;"></span>Kecamatan Border &amp; Labels (BIG)</div>
+        <div style="margin-top:0.35rem;padding-top:0.32rem;border-top:1px dashed #d6d3c8;font-size:0.68rem;line-height:1.35;color:#52514e;"><strong>Note:</strong> Funnel width (~3×) &amp; vertical height (~1.8×) are enlarged for visibility across the 23 km valley (actual core ~150 m).</div>
       `;
     } else {
       const opts = [
@@ -1584,6 +1601,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         <hr class="leg-divider" />
         <h4>Ground Scale</h4>
         <div class="leg-row"><span class="sw" style="background:#475569;"></span>250 m · 500 m · 1 km Distance Rings</div>
+        <div style="margin-top:0.35rem;padding-top:0.32rem;border-top:1px dashed #d6d3c8;font-size:0.68rem;line-height:1.35;color:#52514e;"><strong>Note:</strong> Volumetric funnel cloud is stylized for 3D clarity; distance rings mark true horizontal scale (~150 m core).</div>
       `;
     }
     configureAxisSlidersForMode();

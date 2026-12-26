@@ -85,6 +85,9 @@ def export_wrf_d05_cube():
         "nofactory": nf_folder,
         "flatcaldera": "/home/bennyistanto/wrf_runs/les_flatcaldera/wrf_d05_111m_les",
     }
+    obs_guided_dir = Path("/home/bennyistanto/wrf_runs/les_obs_guided/wrf_d05_111m_les")
+    if len(list(obs_guided_dir.glob("wrfout_d01_*"))) >= 30:
+        scenarios["obs_guided"] = str(obs_guided_dir)
 
     dx = 111.111
     pad = 10
