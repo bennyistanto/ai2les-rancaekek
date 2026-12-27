@@ -992,7 +992,7 @@ export function createVortexCubeExplorer(terrainData, wrfInput, cm1CubeData, adm
         sCurve * 0.35 + swayZ * (1 - d.u) + Math.sin(orbAng) * rCore * d.wobbleR
       );
 
-      // Slender ragged diameter — wider at cloud collar, realistic stovepipe/column in middle
+      // Slender ragged diameter: wider at cloud collar, realistic stovepipe/column in middle
       const puffDia = rCore * (2.15 + 0.95 * Math.pow(d.u, 1.3)) * d.sizeJitter;
       spr.scale.set(puffDia, puffDia * 0.88, 1);
       spr.material.rotation += d.rotSpd * spinRate;
@@ -1007,7 +1007,7 @@ export function createVortexCubeExplorer(terrainData, wrfInput, cm1CubeData, adm
     const tipX = lc.bend * u.maxH * 0.35 + swayX;
     const tipZ = lc.bend * u.maxH * 0.12 + swayZ;
 
-    // 2. Pale-grey turbulent ground mist skirt (Kompas 0:01) — ONLY when touching ground!
+    // 2. Pale-grey turbulent ground mist skirt (Kompas 0:01), ONLY when touching ground!
     for (const sk of u.skirtPuffs) {
       const sd = sk.userData;
       if (!lc.touching) {
@@ -1023,7 +1023,7 @@ export function createVortexCubeExplorer(terrainData, wrfInput, cm1CubeData, adm
       sk.material.opacity = Math.min(0.62, lc.opacity * 0.72);
     }
 
-    // 3. Tumbling flat dark roofing sheets ("seng") in wide halo (Kompas 0:15 & BBC 1:31) — ONLY during touchdown!
+    // 3. Tumbling flat dark roofing sheets ("seng") in wide halo (Kompas 0:15 & BBC 1:31), ONLY during touchdown!
     u.debrisMesh.visible = lc.touching;
     if (lc.touching) {
       for (let i = 0; i < u.debrisMeta.length; i++) {

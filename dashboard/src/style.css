@@ -1816,6 +1816,8 @@ details summary {
 
 /* Global Scenario Sync Bar & Dynamic Card Badges */
 .scenario-sync-bar {
+  max-width: 1560px;
+  box-sizing: border-box;
   margin: 0.9rem 0 0.65rem;
   padding: 0.7rem 0.95rem;
   background: var(--panel);

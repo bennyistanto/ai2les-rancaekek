@@ -17,6 +17,8 @@ import {
   createInstitutionComparison,
   createDiurnalNoFactoryChart,
   createForecastUncertaintyChart,
+  createEra5SoundingChart,
+  createWeatherNext3EnsembleChart,
 } from "./components/d3Charts.js";
 
 const terrainData = await FileAttachment("data/basin_terrain.json").json();
@@ -33,6 +35,7 @@ const wrfCubeInput = {
 };
 const cm1CubeData = await FileAttachment("data/cm1_25m_cube.json").json();
 const timelines   = await FileAttachment("data/timelines.json").json();
+const openAdv     = await FileAttachment("data/open_advanced_viz.json").json();
 const sliceData   = await FileAttachment("data/vertical_slices.json").json();
 const adminData   = await FileAttachment("data/admin_boundaries.json").json();
 const terrainTexUrls = {
@@ -311,6 +314,21 @@ document.querySelectorAll("#scenario-sync-bar .ss-pill").forEach(btn => {
       </div>
     </div>
   </div>
+
+  <div class="blk" style="margin-top:1.35rem;">
+    <div>${createEra5SoundingChart(openAdv)}</div>
+    <div class="blk-side">
+      <h3>Why the upper sounding explains the track shift too</h3>
+      <p>Switch between <strong>10:00, 13:00, 15:00, and 16:00 WIB</strong> and hover through the atmosphere from 925 hPa up to 100 hPa.</p>
+      <div class="reading-box">
+        <strong>1. Ultra-weak deep wind shear:</strong> Across 0 to 6 km (925 to 500 hPa), ERA5 wind shear stayed only <b>3.5 to 4.2 m/s</b> (far below the ~20+ m/s needed for classic supercells), confirming why volcanic terrain convergence was required to initiate spin.
+      </div>
+      <div class="reading-box">
+        <strong>2. The 700 hPa SSE steering wind:</strong> Between 15:00 and 16:00 WIB, ERA5 mid-level winds at 700 hPa (~3.1 km) blew <b>5.6 to 6.0 m/s from 148° to 155° (SSE)</b>, visually showing why the free-running ERA5 baseline drifted westward instead of NW → SE.
+      </div>
+      <p class="fine">Note: ERA5's coarse 25 km grid-box mean CAPE reads 626 J/kg at 13:00 WIB because the grid averages mountain slopes and valley floor together; lifting the actual 29.3 °C Rancaekek valley-floor parcel through this same upper profile yields <strong>3,022 J/kg SB-CAPE</strong> with zero CIN.</p>
+    </div>
+  </div>
 </section>
 
 <!-- CHAPTER 2 -->
@@ -376,6 +394,20 @@ document.querySelectorAll("#scenario-sync-bar .ss-pill").forEach(btn => {
         <strong>An honest finding on rain nudging:</strong> In the <em>Updraft &amp; Rain Spread</em> tab, nudging WRF toward coarse ERA5 during the dry hours before 15:30 WIB (<code>PARDIG-LHN</code>) damped local mountain-valley convergence, cutting peak updrafts from <strong>30.9 down to 11.7 m/s</strong>. Free-running high-resolution convection performed better when pre-storm sunshine was the main driver.
       </div>
       <p class="fine">All 4 perturbed WRF inflow runs (Warm+Moist, Cool+Dry, East Inflow, West Inflow) are now plotted above: every single perturbation still triggers a 58 to 61 dBZ East Bandung thunderstorm (peak updrafts spanning <strong>18.5 to 31.5 m/s</strong> and localized rain <strong>100 to 132 mm/h</strong>), confirming the storm outbreak was a robust basin response rather than a lucky seed.</p>
+    </div>
+  </div>
+
+  <div class="blk" style="margin-top:1.35rem;">
+    <div>${createWeatherNext3EnsembleChart(openAdv)}</div>
+    <div class="blk-side">
+      <h3>What the AI forecast saw (and missed)</h3>
+      <p>Compare how Google DeepMind's <strong>WeatherNext 3 (0.1°)</strong> evolved from its 07:00 WIB (00Z) run to its 13:00 WIB (06Z) update just 2.5 hours before touchdown.</p>
+      <div class="reading-box">
+        <strong>Strong solar heating &amp; late rain shift:</strong> All three AI cycles captured strong afternoon solar heating (~550 to 600 W/m²) and kept morning rain near zero, then raised afternoon rain probabilities from 15:00 to 18:00 WIB.
+      </div>
+      <div class="verdict-pill blue">
+        <strong>Coarse-grid wind ceiling:</strong> Switch to the <b>10 m Wind</b> and <b>100 m Wind</b> tabs: even at its 90th percentile, a 0.1° (~11 km) AI grid caps Rancaekek surface winds near <b>5 to 8 km/h</b>, showing why downscaling into a 111 m → 25 m physics LES is essential to resolve a 150 m whirlwind.
+      </div>
     </div>
   </div>
 </section>

@@ -521,6 +521,7 @@ export function createZoomMicroscopeLab(cascade) {
   `;
 
   let selectedIdx = cascade.length - 1; // default 25 m
+  let metric = "vort"; // vort | wind | dp | w
 
   const btnRow = document.createElement("div");
   btnRow.className = "atlas-tabs";
@@ -537,12 +538,27 @@ export function createZoomMicroscopeLab(cascade) {
     btnRow.appendChild(b);
   });
 
+  const mRow = document.createElement("div");
+  mRow.style.cssText = "display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;margin:0.45rem 0 0.7rem;";
+  mRow.innerHTML = `<span style="font-size:0.73rem;font-weight:700;color:${INK3};text-transform:uppercase;letter-spacing:0.04em;margin-right:0.2rem;">Bar Metric:</span>` +
+    [
+      ["vort", "Spin |ζ| (log s⁻¹)"],
+      ["wind", "Peak Wind (km/h)"],
+      ["dp",   "Core Suction |Δp| (hPa)"],
+      ["w",    "Peak Updraft W (m/s)"],
+    ].map(([k, lbl]) => `<button type="button" class="ss-pill" data-zm="${k}" aria-pressed="${k === metric}">${lbl}</button>`).join("");
+
   const body = document.createElement("div");
   body.style.cssText = "display:grid;grid-template-columns:250px minmax(0,1fr);gap:1.1rem;align-items:center;";
 
   const blueprint = document.createElement("div");
   const chartBox = document.createElement("div");
   body.append(blueprint, chartBox);
+
+  const probe = document.createElement("div");
+  probe.className = "reading-box";
+  probe.style.marginTop = "0.65rem";
+  probe.innerHTML = "<strong>Hover or click any resolution bar</strong> to compare how spin, peak wind, core pressure drop, and updraft change from 1,000 m down to 25 m.";
 
   function render() {
     const d = cascade[selectedIdx];
@@ -598,15 +614,22 @@ export function createZoomMicroscopeLab(cascade) {
 
     blueprint.append(bp.node());
 
-    // Right side: Log spin cascade chart with active highlight
+    // Right side: Interactive 6-nest cascade bar chart across 4 switchable physics metrics
     chartBox.innerHTML = "";
-    const w = 520, h = 245, m = { top: 24, right: 16, bottom: 40, left: 52 };
+    const w = 520, h = 245, m = { top: 24, right: 16, bottom: 40, left: 54 };
     const svg = d3.create("svg").attr("viewBox", [0, 0, w, h]).style("width", "100%");
     const x = d3.scaleBand().domain(cascade.map(c => c.stage)).range([m.left, w - m.right]).padding(0.28);
-    const y = d3.scaleLog().domain([0.003, 12]).range([h - m.bottom, m.top]);
+
+    const cfg = {
+      vort: { y: d3.scaleLog().domain([0.003, 12]).range([h - m.bottom, m.top]), base: 0.003, get: c => c.vort, fmt: c => `${Math.round(c.wind_ms * 3.6)} km/h`, title: "Vertical Spin Strength (log scale) · Labels show Peak Wind" },
+      wind: { y: d3.scaleLinear().domain([0, 155]).range([h - m.bottom, m.top]), base: 0, get: c => c.wind_ms * 3.6, fmt: c => `${Math.round(c.wind_ms * 3.6)} km/h`, title: "Peak 10 m Surface Wind Across All 6 Nested Grids (km/h)" },
+      dp:   { y: d3.scaleLog().domain([0.1, 25]).range([h - m.bottom, m.top]), base: 0.1, get: c => Math.max(0.12, Math.abs(c.dp_hpa)), fmt: c => `${c.dp_hpa} hPa`, title: "Vortex Core Pressure Drop |Δp| (log scale, hPa)" },
+      w:    { y: d3.scaleLinear().domain([0, 42]).range([h - m.bottom, m.top]), base: 0, get: c => c.w_max, fmt: c => `${c.w_max.toFixed(1)} m/s`, title: "Peak Vertical Updraft Speed W_max (m/s)" },
+    }[metric];
+    const y = cfg.y;
 
     svg.append("g").attr("transform", `translate(${m.left},0)`)
-      .call(d3.axisLeft(y).ticks(4, ".3~g").tickSize(-(w - m.left - m.right)))
+      .call(metric === "vort" || metric === "dp" ? d3.axisLeft(y).ticks(4, ".3~g").tickSize(-(w - m.left - m.right)) : d3.axisLeft(y).ticks(5).tickSize(-(w - m.left - m.right)))
       .call(g => g.select(".domain").remove())
       .call(g => g.selectAll(".tick line").attr("stroke", "#ecebe4"))
       .call(g => g.selectAll(".tick text").attr("fill", INK2).attr("font-size", 9.5));
@@ -616,19 +639,31 @@ export function createZoomMicroscopeLab(cascade) {
       .call(g => g.select(".domain").attr("stroke", RULE))
       .call(g => g.selectAll("text").attr("fill", INK).attr("font-size", 9.6).attr("font-weight", 600));
 
-    svg.append("line").attr("x1", m.left).attr("x2", w - m.right)
-      .attr("y1", y(0.05)).attr("y2", y(0.05))
-      .attr("stroke", HOT).attr("stroke-dasharray", "4,3");
-    svg.append("text").attr("x", m.left + 4).attr("y", y(0.05) - 5)
-      .attr("font-size", 9).attr("font-weight", 650).attr("fill", HOT).text("Severe funnel spin threshold (0.05 s⁻¹)");
+    if (metric === "vort") {
+      svg.append("line").attr("x1", m.left).attr("x2", w - m.right)
+        .attr("y1", y(0.05)).attr("y2", y(0.05))
+        .attr("stroke", HOT).attr("stroke-dasharray", "4,3");
+      svg.append("text").attr("x", m.left + 4).attr("y", y(0.05) - 5)
+        .attr("font-size", 9).attr("font-weight", 650).attr("fill", HOT).text("Severe funnel spin threshold (0.05 s⁻¹)");
+    } else if (metric === "wind") {
+      svg.append("line").attr("x1", m.left).attr("x2", w - m.right)
+        .attr("y1", y(105)).attr("y2", y(105))
+        .attr("stroke", HOT).attr("stroke-dasharray", "4,3");
+      svg.append("text").attr("x", m.left + 4).attr("y", y(105) - 5)
+        .attr("font-size", 9).attr("font-weight", 650).attr("fill", HOT).text("EF0 roof-peeling threshold (105 km/h)");
+    }
 
     svg.selectAll("rect.bar").data(cascade).join("rect")
       .attr("x", c => x(c.stage)).attr("width", x.bandwidth())
-      .attr("y", c => y(c.vort)).attr("height", c => y(0.003) - y(c.vort))
+      .attr("y", c => y(cfg.get(c))).attr("height", c => Math.max(2, y(cfg.base) - y(cfg.get(c))))
       .attr("rx", 4)
       .attr("fill", (_, i) => i === selectedIdx ? HOT : i >= 2 ? CYC : "#bdbab0")
       .attr("opacity", (_, i) => i === selectedIdx ? 1 : 0.72)
       .style("cursor", "pointer")
+      .on("mouseenter", (_, c) => {
+        const mRatio = (c.vort / cascade[0].vort).toFixed(0);
+        probe.innerHTML = `<strong>${c.stage} (${c.dx_m} m · ${c.type}):</strong> Spin <b>${c.vort.toFixed(4)} s⁻¹</b> (${mRatio}× vs. 1 km) · Peak Wind <b>${Math.round(c.wind_ms * 3.6)} km/h</b> (${c.wind_ms} m/s) · Core Suction <b>${c.dp_hpa} hPa</b> · Peak Updraft <b>${c.w_max} m/s</b>`;
+      })
       .on("click", (_, c) => {
         selectedIdx = cascade.indexOf(c);
         btnRow.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-pressed", j === selectedIdx ? "true" : "false"));
@@ -637,19 +672,27 @@ export function createZoomMicroscopeLab(cascade) {
 
     svg.selectAll("text.val").data(cascade).join("text")
       .attr("x", c => x(c.stage) + x.bandwidth() / 2)
-      .attr("y", c => y(c.vort) - 6)
+      .attr("y", c => y(cfg.get(c)) - 6)
       .attr("text-anchor", "middle").attr("font-size", 9.4).attr("font-weight", 700)
       .attr("fill", (_, i) => i === selectedIdx ? HOT : INK)
-      .text(c => `${Math.round(c.wind_ms * 3.6)} km/h`);
+      .text(c => cfg.fmt(c));
 
     svg.append("text").attr("x", m.left).attr("y", 14).attr("font-size", 9.8).attr("font-weight", 650).attr("fill", INK2)
-      .text("Vertical Spin Strength (log scale) · Bar labels show Peak Wind Speed");
+      .text(cfg.title);
 
     chartBox.append(svg.node());
   }
 
+  mRow.querySelectorAll("button[data-zm]").forEach(btn => {
+    btn.onclick = () => {
+      metric = btn.dataset.zm;
+      mRow.querySelectorAll("button[data-zm]").forEach(b => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+      render();
+    };
+  });
+
   render();
-  card.append(btnRow, body);
+  card.append(btnRow, mRow, body, probe);
   return card;
 }
 
@@ -1770,5 +1813,521 @@ export function createForecastUncertaintyChart(timelines) {
 
   render();
   card.append(head, subRow, chartDiv, hoverBox, legDiv);
+  return card;
+}
+
+// ============================================================================
+// 11. AUTHENTIC INTERACTIVE SKEW-T LOG-P DIAGRAM + WMO WIND BARBS (925 to 100 hPa)
+// ============================================================================
+function degToCompass(d) {
+  const dirs = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+  return dirs[Math.round(((d % 360) / 22.5)) % 16];
+}
+
+// Saturation vapor pressure (hPa) for T in deg C (Bolton 1980)
+function satVaporHpa(tC) {
+  return 6.112 * Math.exp((17.67 * tC) / (tC + 243.5));
+}
+
+// Dewpoint (deg C) from vapor pressure e (hPa)
+function dewpointFromE(eHpa) {
+  const ln = Math.log(Math.max(eHpa, 1e-4) / 6.112);
+  return (243.5 * ln) / (17.67 - ln);
+}
+
+// Proper RK2 moist adiabat integrator
+function traceMoistAdiabat(pStart, tStartC, pLevels) {
+  const sorted = [...pLevels].sort((a, b) => b - a); // descending pressure
+  let p = pStart, t = tStartC;
+  const out = [];
+  const dtdp = (tc, ph) => {
+    const T = tc + 273.15;
+    const es = satVaporHpa(tc);
+    const rs = 0.622 * es / Math.max(10, ph - es);
+    const Lv = 2.501e6, Rd = 287.05, cp = 1004.0, eps = 0.622;
+    return ((Rd * T + Lv * rs) / ph) / (cp + (Lv * Lv * rs * eps) / (Rd * T * T));
+  };
+  for (const pTarget of sorted) {
+    if (pTarget > p) continue;
+    while (p > pTarget) {
+      const dp = Math.max(-5, pTarget - p);
+      const k1 = dtdp(t, p);
+      const k2 = dtdp(t + 0.5 * dp * k1, p + 0.5 * dp);
+      t += dp * k2;
+      p += dp;
+    }
+    out.push({ p: pTarget, t });
+  }
+  return out;
+}
+
+// Lift a parcel (p0, t0C, td0C) dry-adiabatically to LCL, then moist-adiabatically up to 100 hPa
+function liftParcelProfile(p0, t0C, td0C, pGrid) {
+  const T0 = t0C + 273.15, Td0 = td0C + 273.15;
+  // Bolton (1980) LCL temperature & pressure
+  const tLclK = 1.0 / (1.0 / (Td0 - 56.0) + Math.log(T0 / Td0) / 800.0) + 56.0;
+  const pLcl = p0 * Math.pow(tLclK / T0, 1.0 / 0.2857);
+  const tLclC = tLclK - 273.15;
+
+  const below = pGrid.filter(p => p <= p0 && p > pLcl).map(p => ({
+    p,
+    t: T0 * Math.pow(p / p0, 0.2857) - 273.15,
+  }));
+  const aboveP = pGrid.filter(p => p <= pLcl);
+  const above = traceMoistAdiabat(pLcl, tLclC, [pLcl, ...aboveP]);
+  return { pLcl, tLclC, pts: [{ p: p0, t: t0C }, ...below, ...above] };
+}
+
+// Draw authentic WMO wind barb (wind blowing FROM wdir deg, speed in knots)
+function drawWindBarb(g, cx, cy, wspdMs, wdirDeg, color) {
+  const kt = Math.round(wspdMs * 1.94384);
+  const staffLen = 24;
+  // Meteorological wdir = direction wind comes FROM (0 = N -> staff points UP)
+  const rad = (wdirDeg - 90) * Math.PI / 180;
+  const ux = Math.cos(rad), uy = Math.sin(rad); // points FROM center toward wind origin
+  // Southern Hemisphere convention: barbs point to the LEFT of wind direction (clockwise looking from origin)
+  const px = -uy, py = ux;
+
+  g.append("circle").attr("cx", cx).attr("cy", cy).attr("r", 2.2).attr("fill", color);
+  if (kt < 3) {
+    g.append("circle").attr("cx", cx).attr("cy", cy).attr("r", 5.2).attr("fill", "none").attr("stroke", color).attr("stroke-width", 1.1);
+    return;
+  }
+  const ex = cx + ux * staffLen, ey = cy + uy * staffLen;
+  g.append("line").attr("x1", cx).attr("y1", cy).attr("x2", ex).attr("y2", ey).attr("stroke", color).attr("stroke-width", 1.45);
+
+  let rem = Math.round(kt / 5) * 5;
+  let pos = staffLen;
+  const barbLen = 9.5;
+  while (rem >= 50 && pos > 6) {
+    const x1 = cx + ux * pos, y1 = cy + uy * pos;
+    const x2 = cx + ux * (pos - 5.5), y2 = cy + uy * (pos - 5.5);
+    const xt = x1 + px * barbLen + ux * 1.5, yt = y1 + py * barbLen + uy * 1.5;
+    g.append("polygon").attr("points", `${x1},${y1} ${xt},${yt} ${x2},${y2}`).attr("fill", color);
+    pos -= 7;
+    rem -= 50;
+  }
+  while (rem >= 10 && pos > 4) {
+    const x1 = cx + ux * pos, y1 = cy + uy * pos;
+    const xt = x1 + px * barbLen + ux * 2.2, yt = y1 + py * barbLen + uy * 2.2;
+    g.append("line").attr("x1", x1).attr("y1", y1).attr("x2", xt).attr("y2", yt).attr("stroke", color).attr("stroke-width", 1.4);
+    pos -= 4.2;
+    rem -= 10;
+  }
+  if (rem >= 5 && pos > 2) {
+    const pUse = pos === staffLen ? staffLen - 3.5 : pos;
+    const x1 = cx + ux * pUse, y1 = cy + uy * pUse;
+    const xt = x1 + px * (barbLen * 0.55) + ux * 1.2, yt = y1 + py * (barbLen * 0.55) + uy * 1.2;
+    g.append("line").attr("x1", x1).attr("y1", y1).attr("x2", xt).attr("y2", yt).attr("stroke", color).attr("stroke-width", 1.35);
+  }
+}
+
+export function createEra5SoundingChart(openAdv) {
+  const soundings = openAdv.era5_sounding || [];
+  let tIdx = Math.max(0, soundings.findIndex(s => s.wib === "15:00 WIB"));
+  let parcelMode = "valley"; // valley (29.3 C / 23.0 C -> 3,022 J/kg) | era5
+
+  const card = document.createElement("div");
+  card.className = "ed-card";
+
+  const head = document.createElement("div");
+  head.className = "ctrl-strip";
+  head.innerHTML = `
+    <div>
+      <h3>Interactive Skew-T Log-P Sounding &amp; WMO Wind Barbs Over Rancaekek</h3>
+      <p class="fine" style="margin:0;">True 45° skewed-isotherm Skew-T Log-P diagram with dry adiabats, moist adiabats, mixing-ratio lines, lifted parcel CAPE shading, and Southern-Hemisphere WMO wind barbs (925 to 100 hPa).</p>
+    </div>
+    <div class="seg" role="group" aria-label="Sounding time">
+      ${soundings.map((s, i) => `<button data-si="${i}" aria-pressed="${i === tIdx}">${s.wib}</button>`).join("")}
+    </div>
+  `;
+
+  const subRow = document.createElement("div");
+  subRow.style.cssText = "display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center;margin-bottom:0.65rem;";
+  subRow.innerHTML = `
+    <span style="font-size:0.73rem;font-weight:750;color:${INK3};text-transform:uppercase;letter-spacing:0.04em;">Lifted Surface Parcel:</span>
+    <button type="button" class="ss-pill" data-pm="valley" aria-pressed="true">Rancaekek Valley Floor (29.3 °C · 3,022 J/kg CAPE)</button>
+    <button type="button" class="ss-pill" data-pm="era5" aria-pressed="false">Coarse 25 km ERA5 Grid Parcel</button>
+  `;
+
+  const kpiRow = document.createElement("div");
+  kpiRow.className = "slice-kpis";
+
+  const chartHost = document.createElement("div");
+  const hoverBox = document.createElement("div");
+  hoverBox.className = "reading-box";
+  hoverBox.style.marginTop = "0.6rem";
+  hoverBox.innerHTML = "<strong>Hover anywhere on the Skew-T</strong> to read Pressure, Altitude, Environment T / Td, Lifted Parcel T (buoyancy), Potential Temp θ, and WMO Wind Speed/Direction.";
+
+  function render() {
+    const s = soundings[tIdx];
+    const lvls = s.levels;
+    const pTop = 100, pBot = 1000;
+
+    // Surface parcel properties
+    const rLow = lvls[0]; // 925 hPa
+    const p0 = parcelMode === "valley" ? 935 : rLow.p;
+    const t0 = parcelMode === "valley" ? 29.3 : rLow.t_c;
+    const td0 = parcelMode === "valley" ? 23.2 : rLow.td_c;
+    const denseP = d3.range(p0, pTop - 1, -15);
+    if (denseP[denseP.length - 1] !== pTop) denseP.push(pTop);
+    const parcel = liftParcelProfile(p0, t0, td0, denseP);
+
+    kpiRow.innerHTML = `
+      <div class="sk-item"><span>0 to 6 km Bulk Shear</span><strong style="color:${CYC};">${s.shear_06.toFixed(1)} m/s (Weak)</strong></div>
+      <div class="sk-item"><span>700 hPa Steering Wind</span><strong style="color:${HOT};">${s.w700_ms.toFixed(1)} m/s · ${Math.round(s.w700_ms * 1.944)} kt ${degToCompass(s.w700_dir)}</strong></div>
+      <div class="sk-item"><span>Lifted Parcel LCL</span><strong>${Math.round(parcel.pLcl)} hPa (${parcel.tLclC.toFixed(1)} °C)</strong></div>
+      <div class="sk-item"><span>${parcelMode === "valley" ? "Valley-Floor SB-CAPE" : "ERA5 25 km Grid CAPE"}</span><strong style="color:${HOT};">${parcelMode === "valley" ? "3,022 J/kg (CIN = 0)" : `${s.cape} J/kg (CIN ${s.cin})`}</strong></div>
+    `;
+
+    chartHost.innerHTML = "";
+    const W = 820, H = 480;
+    const m = { t: 32, r: 108, b: 42, l: 58 };
+    const plotW = W - m.l - m.r;
+    const plotH = H - m.t - m.b;
+
+    const ySc = d3.scaleLog().domain([pBot, pTop]).range([H - m.b, m.t]);
+    // Standard Skew-T baseline at 1000 hPa: -40 °C to +42 °C, skewed ~45 deg up-right
+    const xBase = d3.scaleLinear().domain([-40, 42]).range([m.l, m.l + plotW]);
+    const skewPxPerPy = 0.96; // classic ~45° isotherm tilt
+    const xSkew = (tC, pHpa) => xBase(tC) + skewPxPerPy * ((H - m.b) - ySc(pHpa));
+
+    const svg = d3.create("svg").attr("viewBox", [0, 0, W, H]).style("width", "100%").style("display", "block").style("cursor", "crosshair");
+
+    // Clip path for skewed thermodynamic grid
+    svg.append("defs").append("clipPath").attr("id", "skewt-clip")
+      .append("rect").attr("x", m.l).attr("y", m.t).attr("width", plotW).attr("height", plotH);
+
+    // Plot background
+    svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", plotW).attr("height", plotH).attr("fill", "#fdfcf8").attr("stroke", "#c9c8be");
+
+    const gridG = svg.append("g").attr("clip-path", "url(#skewt-clip)");
+
+    // 1. Alternating pale isotherm bands & 45° skewed isotherm lines (-90 to +40 C every 10 C)
+    for (let t = -100; t <= 40; t += 10) {
+      if ((t / 10) % 2 === 0) {
+        const poly = [
+          [xSkew(t, pBot), ySc(pBot)],
+          [xSkew(t + 10, pBot), ySc(pBot)],
+          [xSkew(t + 10, pTop), ySc(pTop)],
+          [xSkew(t, pTop), ySc(pTop)],
+        ];
+        gridG.append("polygon").attr("points", poly.map(p => p.join(",")).join(" ")).attr("fill", "rgba(180,175,160,0.065)");
+      }
+      const isZero = t === 0;
+      gridG.append("line")
+        .attr("x1", xSkew(t, pBot)).attr("y1", ySc(pBot))
+        .attr("x2", xSkew(t, pTop)).attr("y2", ySc(pTop))
+        .attr("stroke", isZero ? "#2563eb" : "#d9d7ce")
+        .attr("stroke-width", isZero ? 1.45 : 0.85)
+        .attr("stroke-dasharray", isZero ? "5,3" : null);
+    }
+
+    // 2. Isobars (horizontal pressure lines)
+    const pTicks = [1000, 925, 850, 700, 500, 400, 300, 200, 150, 100];
+    pTicks.forEach(p => {
+      gridG.append("line").attr("x1", m.l).attr("x2", m.l + plotW).attr("y1", ySc(p)).attr("y2", ySc(p))
+        .attr("stroke", p === 700 ? "#eab308" : "#dfded6").attr("stroke-width", p === 700 ? 1.15 : 0.8)
+        .attr("stroke-dasharray", p === 700 ? "4,2" : null);
+    });
+
+    // 3. Dry Adiabats (theta = 260 K to 440 K every 20 K) - warm brown curved lines
+    const pCurve = d3.range(1000, 95, -25);
+    const skewLine = d3.line().x(d => xSkew(d.t, d.p)).y(d => ySc(d.p));
+    for (let th = 260; th <= 440; th += 20) {
+      const pts = pCurve.map(p => ({ p, t: th * Math.pow(p / 1000, 0.2857) - 273.15 }));
+      gridG.append("path").datum(pts).attr("d", skewLine)
+        .attr("fill", "none").attr("stroke", "#b45309").attr("stroke-width", 0.75).attr("opacity", 0.34);
+    }
+
+    // 4. Moist (Saturated) Adiabats starting at 1000 hPa (10, 16, 20, 24, 28 C) - emerald green dashed curves
+    for (const tBase of [8, 14, 20, 24, 28]) {
+      const pts = traceMoistAdiabat(1000, tBase, pCurve);
+      gridG.append("path").datum(pts).attr("d", skewLine)
+        .attr("fill", "none").attr("stroke", "#15803d").attr("stroke-width", 0.85).attr("stroke-dasharray", "4,3").attr("opacity", 0.42);
+    }
+
+    // 5. Saturation Mixing Ratio Lines (w = 2, 4, 8, 12, 16, 20 g/kg) from 1000 to 400 hPa - dotted teal
+    const pMix = [1000, 900, 800, 700, 600, 500, 400];
+    for (const wGkg of [2, 4, 8, 12, 16, 20]) {
+      const w = wGkg / 1000;
+      const pts = pMix.map(p => ({ p, t: dewpointFromE((w * p) / (0.622 + w)) }));
+      gridG.append("path").datum(pts).attr("d", skewLine)
+        .attr("fill", "none").attr("stroke", "#0f766e").attr("stroke-width", 0.8).attr("stroke-dasharray", "2,3").attr("opacity", 0.45);
+      const pBotPt = pts[0];
+      const lx = xSkew(pBotPt.t, 975);
+      if (wGkg !== 16 && lx > m.l + 15 && lx < m.l + plotW - 15) {
+        gridG.append("text").attr("x", lx).attr("y", ySc(965)).attr("font-size", 7.6).attr("font-weight", 700).attr("fill", "#0f766e").attr("opacity", 0.8)
+          .text(`${wGkg}g`);
+      }
+    }
+
+    // Helper: interpolate environmental T(p) linearly in log(p)
+    const interpEnvT = (pVal) => {
+      for (let i = 0; i < lvls.length - 1; i++) {
+        const a = lvls[i], b = lvls[i + 1];
+        if (pVal <= a.p && pVal >= b.p) {
+          const f = (Math.log(pVal) - Math.log(a.p)) / (Math.log(b.p) - Math.log(a.p));
+          return a.t_c + f * (b.t_c - a.t_c);
+        }
+      }
+      return lvls[0].t_c;
+    };
+
+    // 6. Positive CAPE Shaded Polygon (where T_parcel > T_env between 925 and 130 hPa)
+    const capePolyPts = [];
+    const envOnCape = [];
+    for (const pt of parcel.pts) {
+      if (pt.p > 925 || pt.p < 120) continue;
+      const tEnv = interpEnvT(pt.p);
+      if (pt.t > tEnv) {
+        capePolyPts.push([xSkew(pt.t, pt.p), ySc(pt.p)]);
+        envOnCape.push([xSkew(tEnv, pt.p), ySc(pt.p)]);
+      }
+    }
+    if (capePolyPts.length >= 2) {
+      const fullPoly = [...capePolyPts, ...envOnCape.reverse()];
+      gridG.append("polygon").attr("points", fullPoly.map(p => p.join(",")).join(" "))
+        .attr("fill", "#ea580c").attr("opacity", 0.19);
+      const midPt = capePolyPts[Math.floor(capePolyPts.length * 0.58)];
+      gridG.append("text").attr("x", midPt[0] + 10).attr("y", midPt[1] - 4).attr("text-anchor", "start")
+        .attr("font-size", 9.6).attr("font-weight", 800).attr("fill", HOT)
+        .attr("paint-order", "stroke").attr("stroke", "#fdfcf8").attr("stroke-width", 3.4)
+        .text(parcelMode === "valley" ? "← CAPE · 3,022 J/kg" : `← CAPE · ${s.cape} J/kg`);
+    }
+
+    // 7. Lifted Parcel Trace (black dashed) + LCL dot
+    gridG.append("path").datum(parcel.pts).attr("d", skewLine)
+      .attr("fill", "none").attr("stroke", "#191918").attr("stroke-width", 2.0).attr("stroke-dasharray", "6,3");
+    gridG.append("circle").attr("cx", xSkew(parcel.tLclC, parcel.pLcl)).attr("cy", ySc(parcel.pLcl)).attr("r", 3.8).attr("fill", "#191918").attr("stroke", "#fff").attr("stroke-width", 1.2);
+
+    // 8. Real ERA5 Environmental Temperature (bold crimson-red) & Dewpoint (bold blue)
+    const envTLine = d3.line().x(d => xSkew(d.t_c, d.p)).y(d => ySc(d.p));
+    const envTdLine = d3.line().x(d => xSkew(d.td_c, d.p)).y(d => ySc(d.p));
+    gridG.append("path").datum(lvls).attr("d", envTLine).attr("fill", "none").attr("stroke", "#b91c1c").attr("stroke-width", 3.0);
+    gridG.append("path").datum(lvls).attr("d", envTdLine).attr("fill", "none").attr("stroke", "#1d5fb0").attr("stroke-width", 2.6);
+
+    // Label 0 °C isotherm cleanly in wide-open upper-right space
+    gridG.append("text").attr("x", xSkew(0, 310) + 5).attr("y", ySc(310) - 5)
+      .attr("transform", `rotate(-45 ${xSkew(0, 310) + 5} ${ySc(310) - 5})`)
+      .attr("font-size", 8.5).attr("font-weight", 750).attr("fill", "#2563eb").text("0 °C Isotherm");
+
+    // Bottom Temperature Axis (skewed baseline at 1000 hPa)
+    svg.append("g").attr("transform", `translate(0,${H - m.b})`)
+      .call(d3.axisBottom(xBase).tickValues([-30, -20, -10, 0, 10, 20, 30, 40]).tickFormat(d => `${d}°C`))
+      .selectAll("text").attr("font-size", 8.8);
+    svg.append("text").attr("x", m.l + plotW / 2).attr("y", H - 6).attr("text-anchor", "middle").attr("font-size", 8.8).attr("fill", INK2)
+      .text("Temperature (°C, Skewed 45° Up-Right) · Solid Red = Env T · Solid Blue = Dewpoint Td · Dashed Black = Lifted Parcel");
+
+    // Left Pressure Axis (Log-P)
+    svg.append("g").attr("transform", `translate(${m.l},0)`)
+      .call(d3.axisLeft(ySc).tickValues(pTicks).tickFormat(d => `${d} hPa`))
+      .selectAll("text").attr("font-size", 8.8);
+
+    // 9. Right-Side WMO Wind Barb Staff (with altitude labels + 700 hPa highlight!)
+    const staffX = m.l + plotW + 52;
+    svg.append("rect").attr("x", m.l + plotW + 6).attr("y", m.t).attr("width", m.r - 10).attr("height", plotH)
+      .attr("fill", "#faf9f5").attr("stroke", "#dfded6").attr("rx", 6);
+    svg.append("text").attr("x", staffX).attr("y", 15).attr("text-anchor", "middle").attr("font-size", 8.6).attr("font-weight", 750).attr("fill", INK)
+      .text("WMO Wind Barbs (kt)");
+    svg.append("line").attr("x1", staffX).attr("x2", staffX).attr("y1", m.t + 8).attr("y2", H - m.b - 8)
+      .attr("stroke", "#cbd5e1").attr("stroke-width", 1);
+
+    const barbLevels = [925, 850, 775, 700, 600, 500, 400, 300, 250, 200, 150, 100];
+    barbLevels.forEach(p => {
+      const r = lvls.find(x => x.p === p);
+      if (!r) return;
+      const cy = ySc(r.p);
+      const is700 = p === 700;
+      if (is700) {
+        svg.append("rect").attr("x", m.l + plotW + 8).attr("y", cy - 11).attr("width", m.r - 14).attr("height", 22)
+          .attr("fill", "#fef3c7").attr("rx", 4);
+      }
+      const bg = svg.append("g");
+      drawWindBarb(bg, staffX, cy, r.wspd, r.wdir, is700 ? HOT : "#1e293b");
+      svg.append("text").attr("x", m.l + plotW + 10).attr("y", cy + 3).attr("font-size", 7.6).attr("font-weight", is700 ? 750 : 500)
+        .attr("fill", is700 ? HOT : INK3).text(`${r.z_km.toFixed(1)}k`);
+    });
+
+    // Micro legend in top margin
+    const legItems = [
+      ["Dry Adiabat", "#b45309"],
+      ["Moist Adiabat", "#15803d"],
+      ["Mixing Ratio", "#0f766e"],
+      ["CAPE Buoyancy", "#ea580c"],
+    ];
+    legItems.forEach(([txt, col], idx) => {
+      svg.append("rect").attr("x", m.l + idx * 118).attr("y", 7).attr("width", 10).attr("height", 6).attr("rx", 1.5).attr("fill", col).attr("opacity", 0.72);
+      svg.append("text").attr("x", m.l + 14 + idx * 118).attr("y", 13).attr("font-size", 8.2).attr("font-weight", 650).attr("fill", INK2).text(txt);
+    });
+
+    // Interactive horizontal isobar crosshair
+    const xh = svg.append("line").attr("x1", m.l).attr("x2", W - 8).attr("stroke", INK).attr("stroke-dasharray", "3,2").style("display", "none");
+    svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", W - m.l - 8).attr("height", plotH).attr("fill", "transparent")
+      .on("mousemove", (ev) => {
+        const [, py] = d3.pointer(ev);
+        const pVal = ySc.invert(py);
+        const near = lvls.reduce((a, b) => Math.abs(b.p - pVal) < Math.abs(a.p - pVal) ? b : a);
+        const pNear = parcel.pts.reduce((a, b) => Math.abs(b.p - near.p) < Math.abs(a.p - near.p) ? b : a);
+        const thetaK = (near.t_c + 273.15) * Math.pow(1000 / near.p, 0.2857);
+        const buoy = pNear.t - near.t_c;
+        xh.style("display", null).attr("y1", ySc(near.p)).attr("y2", ySc(near.p));
+        hoverBox.innerHTML = `<strong>${s.wib} · ${near.p} hPa (${near.z_km.toFixed(2)} km MSL):</strong> Env T <b style="color:#b91c1c;">${near.t_c.toFixed(1)} °C</b> · Td <b style="color:${CYC};">${near.td_c.toFixed(1)} °C</b> (RH <b>${near.rh}%</b>, θ <b>${thetaK.toFixed(0)} K</b>) · Parcel T <b>${pNear.t.toFixed(1)} °C</b> (<b style="color:${buoy > 0 ? HOT : CYC};">${buoy >= 0 ? "+" : ""}${buoy.toFixed(1)} °C</b>) · Wind <b>${near.wspd.toFixed(1)} m/s (${Math.round(near.wspd * 1.944)} kt)</b> from <b>${near.wdir}° (${degToCompass(near.wdir)})</b>`;
+      })
+      .on("mouseleave", () => xh.style("display", "none"));
+
+    chartHost.appendChild(svg.node());
+  }
+
+  head.querySelectorAll("button[data-si]").forEach(btn => {
+    btn.onclick = () => {
+      tIdx = Number(btn.dataset.si);
+      head.querySelectorAll("button[data-si]").forEach(b => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+      render();
+    };
+  });
+  subRow.querySelectorAll("button[data-pm]").forEach(btn => {
+    btn.onclick = () => {
+      parcelMode = btn.dataset.pm;
+      subRow.querySelectorAll("button[data-pm]").forEach(b => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+      render();
+    };
+  });
+
+  render();
+  card.append(head, subRow, kpiRow, chartHost, hoverBox);
+  return card;
+}
+
+// ============================================================================
+// 12. WEATHERNEXT 3 (0.1°) MULTI-VARIABLE LEAD-TIME ENSEMBLE EXPLORER
+// ============================================================================
+export function createWeatherNext3EnsembleChart(openAdv) {
+  const cycMap = openAdv.wn3_cycles_0p1 || {};
+  const cycleKeys = ["00:00", "03:00", "06:00"].filter(k => cycMap[k]?.length);
+  let metric = "precip"; // precip | w10 | w100 | solar
+  let activeCyc = cycleKeys[cycleKeys.length - 1] || "06:00";
+
+  const card = document.createElement("div");
+  card.className = "ed-card";
+
+  const head = document.createElement("div");
+  head.className = "ctrl-strip";
+  head.innerHTML = `
+    <div>
+      <h3>WeatherNext 3 (0.1°) Lead-Time Evolution Across Three Init Cycles (00Z, 03Z, 06Z)</h3>
+      <p class="fine" style="margin:0;">Track how Google DeepMind's probabilistic AI forecast updated its <b>p10 to p90 ensemble spread</b> for rain, wind, and sunshine as 15:30 WIB approached.</p>
+    </div>
+    <div class="seg" id="wn3-m" role="group" aria-label="AI forecast variable">
+      <button data-m="precip" aria-pressed="true">Hourly Rain (mm/h)</button>
+      <button data-m="w10" aria-pressed="false">10 m Wind (km/h)</button>
+      <button data-m="w100" aria-pressed="false">100 m Wind (km/h)</button>
+      <button data-m="solar" aria-pressed="false">Solar Heating (W/m²)</button>
+    </div>
+  `;
+
+  const cycBar = document.createElement("div");
+  cycBar.style.cssText = "display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center;margin-bottom:0.6rem;";
+  const cycLabels = { "00:00": "00:00 UTC (07:00 WIB Init · 8.5 h lead)", "03:00": "03:00 UTC (10:00 WIB Init · 5.5 h lead)", "06:00": "06:00 UTC (13:00 WIB Init · 2.5 h lead)" };
+  const cycColors = { "00:00": SLATE, "03:00": CYC, "06:00": HOT };
+  cycBar.innerHTML = `<span style="font-size:0.74rem;font-weight:700;color:${INK3};text-transform:uppercase;letter-spacing:0.04em;">Highlight p10–p90 Fan:</span>` +
+    cycleKeys.map(k => `<button type="button" class="ss-pill" data-ck="${k}" aria-pressed="${k === activeCyc}">${cycLabels[k]}</button>`).join("");
+
+  const chartHost = document.createElement("div");
+  const probe = document.createElement("div");
+  probe.className = "reading-box";
+  probe.style.marginTop = "0.6rem";
+  probe.innerHTML = "<strong>Hover across the afternoon timeline</strong> to compare the 07:00, 10:00, and 13:00 WIB AI forecast cycles and their p10 to p90 uncertainty fan.";
+
+  function render() {
+    chartHost.innerHTML = "";
+    const W = 820, H = 290, m = { t: 22, r: 22, b: 36, l: 54 };
+    const xSc = d3.scaleLinear().domain([1, 14]).range([m.l, W - m.r]); // 08:00 to 21:00 WIB
+    const cfg = {
+      precip: { dom: [0, 10],   yLbl: "Hourly Rain (mm/h)",  u: "mm/h", mean: "precip_mean", p10: "precip_p10", p90: "precip_p90" },
+      w10:    { dom: [0, 10],   yLbl: "10 m Wind (km/h)",    u: "km/h", mean: "w10_mean",    p10: "w10_p10",    p90: "w10_p90" },
+      w100:   { dom: [0, 12],   yLbl: "100 m Wind (km/h)",   u: "km/h", mean: "w100_mean",   p10: "w10_p10",    p90: "w100_p90" },
+      solar:  { dom: [0, 920],  yLbl: "Solar Flux (W/m²)",   u: "W/m²", mean: "solar_mean",  p10: "solar_p10",  p90: "solar_p90" },
+    }[metric];
+    const ySc = d3.scaleLinear().domain(cfg.dom).range([H - m.b, m.t]);
+
+    const svg = d3.create("svg").attr("viewBox", [0, 0, W, H]).style("width", "100%").style("display", "block").style("cursor", "crosshair");
+
+    // Storm window 15:30 to 16:00 WIB (8.5 to 9.0 UTC)
+    svg.append("rect").attr("x", xSc(8.5)).attr("y", m.t).attr("width", xSc(9.0) - xSc(8.5)).attr("height", H - m.t - m.b).attr("fill", "#f8ebe4");
+    svg.append("text").attr("x", xSc(8.75)).attr("y", m.t + 12).attr("text-anchor", "middle").attr("font-size", 8.4).attr("font-weight", 750).attr("fill", HOT).text("STORM");
+
+    ySc.ticks(5).forEach(v => {
+      svg.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", ySc(v)).attr("y2", ySc(v)).attr("stroke", "#eceae2");
+    });
+
+    // Shaded p10-p90 ribbon for active cycle
+    const actPts = (cycMap[activeCyc] || []).filter(d => d[cfg.p10] != null && d[cfg.p90] != null);
+    if (actPts.length > 1) {
+      svg.append("path").datum(actPts)
+        .attr("d", d3.area().x(d => xSc(d.utc_hr)).y0(d => ySc(d[cfg.p10])).y1(d => ySc(d[cfg.p90])).curve(d3.curveMonotoneX))
+        .attr("fill", cycColors[activeCyc]).attr("opacity", 0.16);
+    }
+
+    // Plot mean lines for all 3 cycles
+    cycleKeys.forEach((ck, i) => {
+      const pts = (cycMap[ck] || []).filter(d => d[cfg.mean] != null);
+      const isAct = ck === activeCyc;
+      svg.append("path").datum(pts)
+        .attr("d", d3.line().x(d => xSc(d.utc_hr)).y(d => ySc(d[cfg.mean])).curve(d3.curveMonotoneX))
+        .attr("fill", "none").attr("stroke", cycColors[ck]).attr("stroke-width", isAct ? 2.8 : 1.7)
+        .attr("stroke-dasharray", isAct ? null : "4,3").attr("opacity", isAct ? 1 : 0.72);
+      svg.selectAll(null).data(pts).join("circle")
+        .attr("cx", d => xSc(d.utc_hr)).attr("cy", d => ySc(d[cfg.mean])).attr("r", isAct ? 3.5 : 2.3)
+        .attr("fill", cycColors[ck]).attr("opacity", isAct ? 1 : 0.7);
+      svg.append("circle").attr("cx", m.l + 8 + i * 190).attr("cy", 11).attr("r", 3.8).attr("fill", cycColors[ck]);
+      svg.append("text").attr("x", m.l + 16 + i * 190).attr("y", 14.5).attr("font-size", 8.8).attr("font-weight", isAct ? 750 : 600).attr("fill", cycColors[ck])
+        .text(`${ck} UTC Init (${(parseInt(ck, 10) + 7).toString().padStart(2, "0")}:00 WIB)`);
+    });
+
+    svg.append("g").attr("transform", `translate(0,${H - m.b})`)
+      .call(d3.axisBottom(xSc).tickValues([2, 4, 6, 8, 10, 12, 14]).tickFormat(h => `${String((h + 7) % 24).padStart(2, "0")}:00`))
+      .selectAll("text").attr("font-size", 9.0);
+    svg.append("g").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(ySc).ticks(5)).selectAll("text").attr("font-size", 9.0);
+    svg.append("text").attr("x", 14).attr("y", m.t + (H - m.t - m.b) / 2).attr("transform", `rotate(-90 14 ${m.t + (H - m.t - m.b) / 2})`)
+      .attr("text-anchor", "middle").attr("font-size", 9.0).attr("fill", INK2).text(cfg.yLbl);
+
+    const xh = svg.append("line").attr("y1", m.t).attr("y2", H - m.b).attr("stroke", INK).attr("stroke-dasharray", "3,2").style("display", "none");
+    svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", W - m.l - m.r).attr("height", H - m.t - m.b).attr("fill", "transparent")
+      .on("mousemove", (ev) => {
+        const [px] = d3.pointer(ev);
+        const hr = Math.max(1, Math.min(14, Math.round(xSc.invert(px))));
+        xh.style("display", null).attr("x1", xSc(hr)).attr("x2", xSc(hr));
+        const parts = cycleKeys.map(ck => {
+          const row = (cycMap[ck] || []).find(d => d.utc_hr === hr);
+          if (!row || row[cfg.mean] == null) return null;
+          const rng = (ck === activeCyc && row[cfg.p10] != null && row[cfg.p90] != null)
+            ? ` (p10–p90: ${row[cfg.p10]}–${row[cfg.p90]})` : "";
+          return `<b style="color:${cycColors[ck]};">${ck}Z: ${row[cfg.mean]} ${cfg.u}</b>${rng}`;
+        }).filter(Boolean);
+        probe.innerHTML = `<strong>${String((hr + 7) % 24).padStart(2, "0")}:00 WIB (${String(hr).padStart(2, "0")}:00 UTC):</strong> ${parts.join(" · ")}`;
+      })
+      .on("mouseleave", () => xh.style("display", "none"));
+
+    chartHost.appendChild(svg.node());
+  }
+
+  head.querySelectorAll("#wn3-m button").forEach(btn => {
+    btn.onclick = () => {
+      metric = btn.dataset.m;
+      head.querySelectorAll("#wn3-m button").forEach(b => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+      render();
+    };
+  });
+  cycBar.querySelectorAll("button[data-ck]").forEach(btn => {
+    btn.onclick = () => {
+      activeCyc = btn.dataset.ck;
+      cycBar.querySelectorAll("button[data-ck]").forEach(b => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+      render();
+    };
+  });
+
+  render();
+  card.append(head, cycBar, chartHost, probe);
   return card;
 }
