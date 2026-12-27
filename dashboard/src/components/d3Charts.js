@@ -772,26 +772,34 @@ export function createCounterfactualLab(cm1CubeData, onJump3D) {
     svg.append("path").datum(cool).attr("fill", "none").attr("stroke", CYC).attr("stroke-width", 2.4).attr("d", line);
     svg.append("path").datum(ctrl).attr("fill", "none").attr("stroke", HOT).attr("stroke-width", 2.8).attr("d", line);
 
-    // Interactive dots on CTRL to click and jump the 3D cube!
-    svg.selectAll("circle.pt").data(ctrl).join("circle")
-      .attr("cx", d => x(d.t)).attr("cy", d => y(getV(d))).attr("r", 3.8)
+    const fmtMin = (tm) => {
+      const sec = Math.round(tm * 60);
+      const mm = Math.floor(sec / 60), ss = sec % 60;
+      return ss === 0 ? `Minute ${mm}` : `Min ${mm}:${String(ss).padStart(2, "0")}`;
+    };
+
+    // Interactive dots at 1-minute marks along the smooth curve to click and jump the 3D cube!
+    const keyDots = ctrl.filter(d => Math.abs(d.t - Math.round(d.t)) < 0.02);
+    svg.selectAll("circle.pt").data(keyDots).join("circle")
+      .attr("cx", d => x(d.t)).attr("cy", d => y(getV(d))).attr("r", 3.6)
       .attr("fill", HOT).attr("stroke", "#ffffff").attr("stroke-width", 1.2)
       .style("cursor", "pointer")
       .on("click", (_, d) => {
         if (onJump3D) {
-          onJump3D({ mode: "cm1", scenario: "ctrl", frameIdx: Math.round(d.t), preset: "inside" });
+          onJump3D({ mode: "cm1", scenario: "ctrl", tMin: d.t, preset: "inside" });
           document.getElementById("sec-cube")?.scrollIntoView({ behavior: "smooth", block: "start" });
         }
       })
-      .append("title").text(d => `Minute ${d.t}: click to inspect inside 3D Cube`);
+      .append("title").text(d => `${fmtMin(d.t)}: click to inspect inside 3D Cube`);
 
     // Peak callout
     const peak = metric === "dp"
       ? ctrl.reduce((a, b) => b.dp_min < a.dp_min ? b : a)
       : ctrl.reduce((a, b) => getV(b) > getV(a) ? b : a);
+    const peakTLabel = fmtMin(peak.t).replace("Minute ", "t = ") + (Math.round(peak.t * 60) % 60 === 0 ? "m" : "");
     svg.append("text").attr("x", x(peak.t) + 8).attr("y", y(getV(peak)) + (metric === "dp" ? 4 : -6))
       .attr("font-size", 10).attr("font-weight", 700).attr("fill", HOT)
-      .text(metric === "wind" ? `Peak: 136 km/h (t = ${peak.t}m)` : metric === "dp" ? `Peak suction: −15.2 hPa` : `Peak spin: 4.46 s⁻¹`);
+      .text(metric === "wind" ? `Peak: 136 km/h (${peakTLabel})` : metric === "dp" ? `Peak suction: −15.2 hPa` : `Peak spin: 4.46 s⁻¹`);
 
     // Hover crosshair comparing CTRL vs COOL-SAWAH + click-anywhere to jump 3D cube
     const curLine = svg.append("line").attr("y1", m.top).attr("y2", height - m.bottom)
@@ -814,16 +822,17 @@ export function createCounterfactualLab(cm1CubeData, onJump3D) {
         curLine.attr("x1", x(dC.t)).attr("x2", x(dC.t)).style("opacity", 1);
         dotC.attr("cx", x(dC.t)).attr("cy", y(vC)).style("opacity", 1);
         dotS.attr("cx", x(dS.t)).attr("cy", y(vS)).style("opacity", 1);
-        probeReadout.innerHTML = `<strong>Minute ${dC.t}</strong> (${dC.t >= 11 ? "Free-evolving storm" : "Spin-up phase"}) · `
+        probeReadout.innerHTML = `<strong>${fmtMin(dC.t)}</strong> (${dC.t >= 11 ? "Free-evolving storm" : "Spin-up phase"}) · `
           + `Real World: <b style="color:${HOT};">${fmtV(vC)}${unit}</b> · `
           + `Cool Rice Paddies: <b style="color:${CYC};">${fmtV(vS)}${unit}</b> `
           + `(<b>${pct > 0 ? "+" : ""}${pct}%</b>) · <em>Click to jump 3D cube here</em>`;
       })
       .on("click", (ev) => {
         const [mx] = d3.pointer(ev);
-        const tVal = Math.max(0, Math.min(24, Math.round(x.invert(mx))));
+        const tVal = Math.max(0, Math.min(24, x.invert(mx)));
+        const dC = ctrl.reduce((a, b) => Math.abs(b.t - tVal) < Math.abs(a.t - tVal) ? b : a);
         if (onJump3D) {
-          onJump3D({ mode: "cm1", scenario: "ctrl", frameIdx: tVal, preset: "inside" });
+          onJump3D({ mode: "cm1", scenario: "ctrl", tMin: dC.t, preset: "inside" });
           document.getElementById("sec-cube")?.scrollIntoView({ behavior: "smooth", block: "start" });
         }
       })

@@ -20,7 +20,17 @@ import {
 } from "./components/d3Charts.js";
 
 const terrainData = await FileAttachment("data/basin_terrain.json").json();
-const wrfCubeData = await FileAttachment("data/wrf_d05_cube.json").json();
+const wrfCtrl15s  = await FileAttachment("data/wrf_d05_ctrl.json").json();
+const wrfCubeInput = {
+  initial: wrfCtrl15s,
+  order: ["ctrl", "obs_guided", "nofactory", "flatcaldera"],
+  urls: {
+    ctrl:        await FileAttachment("data/wrf_d05_ctrl.json").url(),
+    obs_guided:  await FileAttachment("data/wrf_d05_obs_guided.json").url(),
+    nofactory:   await FileAttachment("data/wrf_d05_nofactory.json").url(),
+    flatcaldera: await FileAttachment("data/wrf_d05_flatcaldera.json").url(),
+  },
+};
 const cm1CubeData = await FileAttachment("data/cm1_25m_cube.json").json();
 const timelines   = await FileAttachment("data/timelines.json").json();
 const sliceData   = await FileAttachment("data/vertical_slices.json").json();
@@ -174,7 +184,7 @@ const plateUrls = {
 <div id="sec-cube"></div>
 
 ```js
-const explorer = createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, adminData, terrainTexUrls);
+const explorer = createVortexCubeExplorer(terrainData, wrfCubeInput, cm1CubeData, adminData, terrainTexUrls);
 invalidation.then(() => explorer.dispose && explorer.dispose());
 display(explorer);
 
@@ -273,7 +283,7 @@ invalidation.then(() => window.removeEventListener("ai2les-scenario", onGlobalSc
 document.querySelectorAll("#scenario-sync-bar .ss-pill").forEach(btn => {
   btn.onclick = () => {
     const m = btn.dataset.mode, s = btn.dataset.scen;
-    explorer.jumpToState({ mode: m, scenario: s, frameIdx: m === "cm1" ? 13 : (s === "obs_guided" ? 21 : 19), preset: "overview" });
+    explorer.jumpToState({ mode: m, scenario: s, tMin: m === "cm1" ? 13 : (s === "obs_guided" ? 42 : 38), preset: "overview" });
   };
 });
 ```
@@ -476,14 +486,28 @@ document.querySelectorAll("#scenario-sync-bar .ss-pill").forEach(btn => {
   </div>
 
   <details>
-    <summary>Plain-English Glossary (click to expand key weather terms)</summary>
+    <summary>Plain-English Glossary (20 key weather &amp; modeling terms · click to expand)</summary>
     <div class="glossary-grid">
       <div class="gloss-item"><strong>Puting Beliung</strong>The Indonesian term used by BMKG for a localized, fast-spinning convective whirlwind. Most last a few minutes; the 21 February 2024 Rancaekek event was unusually wide and intense.</div>
+      <div class="gloss-item"><strong>Vortex &amp; Vortex Core</strong>A swirling column of air rotating around a low-pressure center, like water circling a drain. The narrow innermost ring (~150 m wide here) where winds peak is the vortex core.</div>
       <div class="gloss-item"><strong>Vorticity (ζ, in s⁻¹)</strong>How fast air spins like a pinwheel. In the Southern Hemisphere, cyclonic whirlwinds spin clockwise (negative ζ). Values above 0.05 s⁻¹ mark severe funnel-scale spin; the 25 m core reached 4.46 s⁻¹.</div>
-      <div class="gloss-item"><strong>CAPE (J/kg)</strong>Stored buoyancy energy waiting to lift warm, humid surface air skyward like a hot-air balloon. Above 2,500 J/kg is very unstable; Rancaekek reached 3,022 J/kg.</div>
+      <div class="gloss-item"><strong>Updraft (W, in m/s)</strong>A fast rising column of warm, humid air inside a thunderstorm (up to 34 to 38 m/s here). Strong upward lift stretches spinning air near the ground like a figure skater pulling their arms in, accelerating rotation.</div>
+      <div class="gloss-item"><strong>Updraft Helicity (UH, in m²/s²)</strong>A combined measure of how strongly air is both rising and spinning inside a storm column. High magnitudes (≥ 100 m²/s²) flag rotating updraft cores capable of spawning a ground funnel.</div>
+      <div class="gloss-item"><strong>Cold Pool &amp; Gust Front (ΔT)</strong>A dense cushion of rain-cooled air (typically 2 to 6 °C cooler than surrounding air) that splashes down under heavy rain and spreads across the valley floor. Its leading edge is the gust front; when it undercuts warm inflow, the whirlwind dissipates.</div>
+      <div class="gloss-item"><strong>Core Pressure Suction (Δp, in hPa)</strong>The sharp air-pressure drop inside a spinning funnel center. The 25 m core fell by −15.2 hPa (roughly like rising 135 m in an elevator in one second), pulling upward on corrugated roofs.</div>
+      <div class="gloss-item"><strong>CAPE &amp; CIN (J/kg)</strong>CAPE is stored buoyancy energy waiting to lift warm, humid surface air skyward like a hot-air balloon (3,022 J/kg in Rancaekek). CIN is the invisible "lid" holding that air down; zero CIN meant storms could erupt easily.</div>
+      <div class="gloss-item"><strong>Wind Shear (0 to 6 km)</strong>How much wind speed and direction change with altitude. Mid-latitude supercells rely on strong shear aloft (&gt; 20 m/s), whereas Rancaekek had almost none aloft (1.5 to 2.2 m/s) and relied on local mountain wind boundaries instead.</div>
+      <div class="gloss-item"><strong>Coriolis Force (f)</strong>The gentle twist created by Earth's rotation. It is strong at mid-latitudes but roughly six times weaker near the Equator (6.95°S), and turns Southern Hemisphere low-pressure whirlwinds clockwise.</div>
+      <div class="gloss-item"><strong>Heat Flux (HFX) &amp; Evaporation (LH)</strong>How afternoon sunlight splits at the ground (in W/m²). Dry roofs and roads turn sunlight into rising hot air (HFX, 303 W/m²), whereas flooded rice paddies spend that energy evaporating water (LH, 573 W/m²), keeping air cooler.</div>
+      <div class="gloss-item"><strong>Cloud-Top Temp (Tb, in °C)</strong>The temperature at the very top of a storm cloud seen by infrared satellites like Himawari-9. Because air cools with height, a drop to −76.2 °C means the storm tower reached roughly 15 km altitude.</div>
+      <div class="gloss-item"><strong>Radar Reflectivity (dBZ) &amp; Hook Echo</strong>How strongly weather radar echoes off raindrops and ice pellets. Readings above 50 to 60 dBZ mark intense precipitation cores; a curved "hook" pattern signals air curling into a rotating updraft.</div>
+      <div class="gloss-item"><strong>Graupel</strong>Soft, rimed ice pellets formed inside strong freezing updrafts. Abundant graupel indicates vigorous vertical lift and fuels heavy downdrafts and rain-cooled cold pools.</div>
+      <div class="gloss-item"><strong>Wall Cloud &amp; Rope-Out</strong>A lowered dark cloud collar beneath the main storm base where a funnel first develops and descends. As cool outflow cuts off warm air, the funnel thins into a leaning pale "rope" before lifting and fading away.</div>
       <div class="gloss-item"><strong>Large Eddy Simulation (LES)</strong>An ultra-fine 3D fluid model (111 m down to 25 m) that calculates swirling turbulent eddies directly instead of approximating them with coarse averages.</div>
+      <div class="gloss-item"><strong>Counterfactual ("What-If") Run</strong>A controlled digital experiment where one surface feature (such as replacing built-up roofs with rice paddies or halving volcano height) is altered while keeping the background weather identical to test cause and effect.</div>
+      <div class="gloss-item"><strong>Reanalysis (ERA5) &amp; Obs-Guided Run</strong>Reanalysis blends global observations with a physics model to rebuild past weather on a grid (ERA5 at 25 km). An Obs-Guided run adjusts known pre-storm model biases (like steering wind or premature cooling) using field observations.</div>
       <div class="gloss-item"><strong>EF0 / EF1 Wind-Damage Yardstick</strong>An international wind-engineering scale used here purely to translate wind speed into roof impact: EF0 (105 to 137 km/h) peels sheet metal; EF1 (138+ km/h) strips factory roofs and breaks frames.</div>
-      <div class="gloss-item"><strong>SAR Backscatter (|ΔVV|)</strong>Space radar bounces microwaves off buildings. When strong winds peel open corrugated metal roofs, the radar echo shifts sharply even through solid clouds.</div>
+      <div class="gloss-item"><strong>SAR Backscatter (|ΔVV|) &amp; NDVI</strong>Sentinel-1 space radar (SAR) detects disrupted metal roofs through clouds via microwave echo shifts (|ΔVV|), while Sentinel-2 NDVI measures vegetation greenness to separate flooded rice paddies from built-up areas.</div>
     </div>
   </details>
 

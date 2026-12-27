@@ -18,7 +18,7 @@ const STORY_STEPS = [
     label: "15:12 WIB · Forming (Clear to Clouds)",
     mode: "wrf",
     scenario: "ctrl",
-    frameIdx: 3,
+    tMin: 6,
     preset: "overview",
     note: "<b>Stage 1, Forming (15:12 WIB):</b> Bright afternoon sunlight heats East Bandung. Early cumulus clouds bud over Mt. Manglayang, while the valley floor stays clear with <em>no funnel yet</em>.",
   },
@@ -28,7 +28,7 @@ const STORY_STEPS = [
     label: "15:44 WIB · Mature Touchdown",
     mode: "wrf",
     scenario: "ctrl",
-    frameIdx: 19,
+    tMin: 38,
     preset: "eye",
     note: "<b>Stage 3, Mature puting beliung over Rancaekek (15:44 WIB):</b> Just like the eyewitness footage, a low slate-grey cloud deck veils the hills in rain mist while a swaying charcoal-grey column touches down along the red factory corridor with orbiting roofing debris and an expanding blue cold pool.",
   },
@@ -38,7 +38,7 @@ const STORY_STEPS = [
     label: "25 m Core · Peak Gusts (Min 13)",
     mode: "cm1",
     scenario: "ctrl",
-    frameIdx: 13,
+    tMin: 13,
     preset: "inside",
     note: "<b>Stage 3, Inside the 25 m vortex core (Minute 13):</b> A lowered dark wall cloud feeds a broad, ragged charcoal-grey funnel reaching <b>136 km/h (EF0 to EF1 damage range)</b> and <b>−15.2 hPa</b> suction, ringed by a pale ground mist skirt and tumbling roofing sheets.",
   },
@@ -48,11 +48,30 @@ const STORY_STEPS = [
     label: "Min 20 · Rope-Out & Dissipating",
     mode: "cm1",
     scenario: "ctrl",
-    frameIdx: 20,
+    tMin: 20,
     preset: "eye",
     note: "<b>Stage 4, Roping out and dissipating (Minute 20):</b> Rain-cooled outflow (−5.4 °C cold pool painted blue on the floor) undercuts the warm inflow. The dark column thins into a pale leaning rope, lifts off the ground, and fades into misty rain.",
   },
 ];
+
+function formatCm1Time(tMin) {
+  const totalSec = Math.round(tMin * 60);
+  const mm = Math.floor(totalSec / 60);
+  const ss = totalSec % 60;
+  return ss === 0 ? `Minute ${mm}` : `Min ${mm}:${String(ss).padStart(2, "0")}`;
+}
+
+function formatWrfClock(tStr) {
+  const parts = tStr.split(":").map(Number);
+  const hh = parts[0] || 0, mm = parts[1] || 0, ss = parts[2];
+  const wibH = String((hh + 7) % 24).padStart(2, "0");
+  const mStr = String(mm).padStart(2, "0");
+  if (typeof ss === "number" && !Number.isNaN(ss)) {
+    const sStr = String(ss).padStart(2, "0");
+    return { wib: `${wibH}:${mStr}:${sStr} WIB`, utc: `${tStr} UTC` };
+  }
+  return { wib: `${wibH}:${mStr} WIB`, utc: `${tStr} UTC` };
+}
 
 function sampleGrid(grid, uNorm, vNorm) {
   if (!grid || !grid.length) return 0;
@@ -66,14 +85,31 @@ function sampleGrid(grid, uNorm, vNorm) {
   return a * (1 - fy) + b * fy;
 }
 
-export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, adminData = null, terrainTexUrls = null) {
+export function createVortexCubeExplorer(terrainData, wrfInput, cm1CubeData, adminData = null, terrainTexUrls = null, options = {}) {
   const screen = document.createElement("div");
   screen.className = "screen";
 
+  // Support both combined legacy wrfCubeData and per-scenario lazy-loaded 15 s files
+  const wrfScenarioUrls = wrfInput?.urls || {};
+  const wrfCustomLabels = { ...(wrfInput?.labels || {}), ...(options?.labels || {}) };
+  const wrfCubeData = wrfInput?.scenarios
+    ? wrfInput
+    : {
+        dt_sec: wrfInput?.initial?.dt_sec || 15,
+        times: wrfInput?.initial?.times || [],
+        scenarios: { [wrfInput?.initial?.scenario || "ctrl"]: wrfInput?.initial?.frames || [] },
+      };
+  const wrfScenarioOrder = wrfInput?.order || (Object.keys(wrfScenarioUrls).length ? Object.keys(wrfScenarioUrls) : Object.keys(wrfCubeData.scenarios));
+  const guidedScenarios = new Set(["obs_guided", ...(options?.guidedScenarios || [])]);
+  const wrfDtMin = (wrfCubeData.dt_sec || (wrfCubeData.times.length > 100 ? 15 : 120)) / 60.0;
+  const cm1DtMin = (cm1CubeData.dt_sec || (cm1CubeData.times_min.length > 50 ? 15 : 60)) / 60.0;
+  const wrfMinToIdx = (m) => Math.max(0, Math.min(wrfCubeData.times.length - 1, Math.round(m / wrfDtMin)));
+  const cm1MinToIdx = (m) => Math.max(0, Math.min(cm1CubeData.times_min.length - 1, Math.round(m / cm1DtMin)));
+
   let mode = "wrf";
-  let wrfScenario = "ctrl";
+  let wrfScenario = options?.defaultScenario || Object.keys(wrfCubeData.scenarios)[0] || "ctrl";
   let cm1Scenario = "ctrl";
-  let frameIdx = 19;
+  let frameIdx = wrfMinToIdx(38); // 15:44:00 WIB
   let playing = false;
   let speed = 1.0;
   let showVort = true;
@@ -83,6 +119,8 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   let showAdmin = true;
   let showCubeFrame = true;
   let activeTour = "touchdown";
+  const pendingLoads = new Map();
+  let scenarioReqSeq = 0;
 
   // =========================================================================
   // 1. GUIDED 4-STAGE LIFECYCLE TOUR BAR
@@ -330,18 +368,19 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     return Math.max(0.05, (hArr[fy][fx] / 1000.0 - WRF_Z0_KM) * WRF_Z_EXAG);
   }
 
-  // True storm-following Lagrangian tracker (anchors on peak cyclonic core and tracks backward/forward within <= 3 km/step)
+  // True storm-following Lagrangian tracker (time-step agnostic: works identically for 15 s & 2 min data!)
   function computeWrfTrack(frames, scenario) {
-    const isObs = scenario === "obs_guided";
-    // 1. Find the true mature peak frame
-    const iStart = isObs ? 19 : 15;
-    const iEnd = isObs ? Math.min(23, frames.length - 1) : Math.min(25, frames.length - 1);
-    let pIdx = Math.min(21, frames.length - 1);
+    const isGuided = guidedScenarios.has(scenario);
+    const scaleStep = wrfDtMin / 2.0; // 0.125 at 15 s, 1.0 at 2 min
+    // 1. Find the true mature peak frame in physical minutes since 15:06 WIB
+    const iStart = wrfMinToIdx(isGuided ? 36 : 30);
+    const iEnd = wrfMinToIdx(isGuided ? 46 : 50);
+    let pIdx = wrfMinToIdx(isGuided ? 42 : 38);
     let bestS = -1;
     for (let i = iStart; i <= iEnd; i++) {
       const f = frames[i];
-      const s = isObs
-        ? Math.max(0, ...f.vort.filter(v => v[3] < -0.025 && Math.hypot(v[0] - 2.8, v[1] + 0.6) <= 2.2).map(v => -v[3]))
+      const s = isGuided
+        ? Math.max(0, ...f.vort.filter(v => v[3] < -0.025 && Math.hypot(v[0] - 2.8, v[1] + 0.6) <= 2.6).map(v => -v[3]))
         : f.max_cyc;
       if (s > bestS) { bestS = s; pIdx = i; }
     }
@@ -359,31 +398,32 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     };
 
     const raw = new Array(frames.length);
-    // Anchor at mature touchdown frame: PT. Gistex->Kahatex core (+2.83, -0.61) at 15:48 WIB for obs_guided
-    raw[pIdx] = isObs
-      ? (findNear(frames[pIdx], 2.8, -0.6, 2.0) || { x: 2.83, y: -0.61, strength: 0.064 })
+    raw[pIdx] = isGuided
+      ? (findNear(frames[pIdx], 2.8, -0.6, 2.4) || { x: 2.83, y: -0.61, strength: 0.064 })
       : (findNear(frames[pIdx], -6.0, 2.2, 5.5) || findNear(frames[pIdx], null, null, 99) || { x: -6.0, y: 2.2, strength: 0.05 });
 
-    const stepR = isObs ? 1.5 : 3.2;
-    // Track backward smoothly (pIdx-1 -> 0)
+    const stepR = isGuided ? Math.max(0.55, 1.5 * Math.sqrt(scaleStep)) : Math.max(0.95, 3.2 * Math.sqrt(scaleStep));
+    const dxDrift = (isGuided ? 0.22 : -0.38) * scaleStep;
+    const dyDrift = (isGuided ? -0.13 : 0.13) * scaleStep;
+    const backTol = Math.max(0.15, 0.35 * Math.sqrt(scaleStep));
+
     for (let i = pIdx - 1; i >= 0; i--) {
       const prev = raw[i + 1];
       const hit = findNear(frames[i], prev.x, prev.y, stepR);
-      // For obs_guided, enforce continuous NW -> SE Lagrangian continuity (reject unrelated eastern foothill cells)
-      const validObs = hit && (!isObs || (hit.x <= prev.x + 0.35 && hit.y >= prev.y - 0.35));
-      raw[i] = validObs ? hit : { x: prev.x + (isObs ? -0.22 : 0.42), y: prev.y + (isObs ? 0.14 : -0.14), strength: Math.max(0.015, frames[i].max_cyc) };
+      const validGuided = hit && (!isGuided || (hit.x <= prev.x + backTol && hit.y >= prev.y - backTol));
+      raw[i] = validGuided ? hit : { x: prev.x - dxDrift, y: prev.y - dyDrift, strength: Math.max(0.015, frames[i].max_cyc) };
     }
-    // Track forward smoothly (pIdx+1 -> end)
     for (let i = pIdx + 1; i < frames.length; i++) {
       const prev = raw[i - 1];
       const hit = findNear(frames[i], prev.x, prev.y, stepR);
-      const validObs = hit && (!isObs || (hit.x >= prev.x - 0.25 && hit.y <= prev.y + 0.35));
-      raw[i] = validObs ? hit : { x: prev.x + (isObs ? 0.22 : -0.35), y: prev.y + (isObs ? -0.12 : 0.12), strength: Math.max(0.015, frames[i].max_cyc) };
+      const validGuided = hit && (!isGuided || (hit.x >= prev.x - backTol && hit.y <= prev.y + backTol));
+      raw[i] = validGuided ? hit : { x: prev.x + dxDrift, y: prev.y + dyDrift, strength: Math.max(0.015, frames[i].max_cyc) };
     }
 
-    // 3-pass Gaussian smoothing so tornado glides organically with zero erratic jitter!
+    // Physical-time Gaussian smoothing (~1.5 min kernel -> 12 passes at 15 s, 3 passes at 2 min)
+    const smoothPasses = Math.max(3, Math.round(3 / scaleStep));
     let xs = raw.map(p => p.x), ys = raw.map(p => p.y);
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < smoothPasses; pass++) {
       const nxs = [...xs], nys = [...ys];
       for (let i = 1; i < xs.length - 1; i++) {
         nxs[i] = 0.25 * xs[i - 1] + 0.5 * xs[i] + 0.25 * xs[i + 1];
@@ -410,8 +450,9 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
       for (const v of near) { const w = v[3] * v[3]; sx += v[0] * w; sy += v[1] * w; sw += w; }
       return { x: sx / sw, y: sy / sw, strength: f.cyc_max };
     });
+    const smoothPasses = Math.max(2, Math.round(2 / cm1DtMin));
     let xs = raw.map(p => p.x), ys = raw.map(p => p.y);
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < smoothPasses; pass++) {
       const nxs = [...xs], nys = [...ys];
       for (let i = 1; i < xs.length - 1; i++) {
         nxs[i] = 0.25 * xs[i - 1] + 0.5 * xs[i] + 0.25 * xs[i + 1];
@@ -423,21 +464,176 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   }
 
   const wrfTracks = {};
-  for (const [k, frames] of Object.entries(wrfCubeData.scenarios)) wrfTracks[k] = computeWrfTrack(frames, k);
+  const wrfAtmoFields = {};
+
+  // Fixed organic 3-layer 3D cumulonimbus lattice strictly INSIDE the Cube Box (14 x 12 x 3 = 504 puffs)
+  const CLD_NX = 14, CLD_NY = 12, CLD_NZ = 3;
+  const N_CLD_CELLS = CLD_NX * CLD_NY * CLD_NZ;
+  const CLD_INSET = 1.9;
+  const cldLattice = [];
+  const hashRng = (s) => { const x = Math.sin(s * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+  for (let lz = 0; lz < CLD_NZ; lz++) {
+    for (let ly = 0; ly < CLD_NY; ly++) {
+      for (let lx = 0; lx < CLD_NX; lx++) {
+        const idx = (lz * CLD_NY + ly) * CLD_NX + lx;
+        const xSpan = (x_max - CLD_INSET) - (x_min + CLD_INSET);
+        const ySpan = (y_max - CLD_INSET) - (y_min + CLD_INSET);
+        const gx = (x_min + CLD_INSET) + ((lx + 0.5 + (hashRng(idx * 3 + 1) - 0.5) * 0.72) / CLD_NX) * xSpan;
+        const gy = (y_min + CLD_INSET) + ((ly + 0.5 + (hashRng(idx * 3 + 2) - 0.5) * 0.72) / CLD_NY) * ySpan;
+        // 3 overlapping continuous vertical layers anchored right at funnel top (2.4 -> 3.3 -> 4.3 km MSL)
+        const baseZ = lz === 0 ? 2.45 : (lz === 1 ? 3.30 : 4.25);
+        const czKm = baseZ + (hashRng(idx * 3 + 3) - 0.5) * 0.45;
+        cldLattice.push({ x: gx, y: gy, zKm: czKm, lz });
+      }
+    }
+  }
+  const RN_NX = 9, RN_NY = 7;
+  const N_RN_CELLS = RN_NX * RN_NY;
+  const rnLattice = [];
+  for (let ly = 0; ly < RN_NY; ly++) {
+    for (let lx = 0; lx < RN_NX; lx++) {
+      const idx = ly * RN_NX + lx;
+      const xSpan = (x_max - 2.2) - (x_min + 2.2);
+      const ySpan = (y_max - 2.2) - (y_min + 2.2);
+      const gx = (x_min + 2.2) + ((lx + 0.5 + (hashRng(idx * 5 + 11) - 0.5) * 0.65) / RN_NX) * xSpan;
+      const gy = (y_min + 2.2) + ((ly + 0.5 + (hashRng(idx * 5 + 12) - 0.5) * 0.65) / RN_NY) * ySpan;
+      rnLattice.push({ x: gx, y: gy });
+    }
+  }
+
+  function buildWrfAtmoFields(frames, track) {
+    const nT = frames.length;
+    const cldRaw = Array.from({ length: nT }, () => new Float32Array(N_CLD_CELLS));
+    const rnRaw  = Array.from({ length: nT }, () => new Float32Array(N_RN_CELLS));
+    const inv2SigC = 1.0 / (2 * 2.8 * 2.8);
+    const inv2SigR = 1.0 / (2 * 2.6 * 2.6);
+
+    for (let t = 0; t < nT; t++) {
+      const f = frames[t];
+      const cArr = cldRaw[t];
+      const clds = f.clouds || [];
+      for (let p = 0; p < clds.length; p++) {
+        const [cx, cy, czKm, q] = clds[p];
+        const targetLz = czKm < 2.9 ? 0 : (czKm < 4.1 ? 1 : 2);
+        const wq = Math.min(1.1, 0.32 + q * 0.35);
+        const startI = targetLz * CLD_NX * CLD_NY;
+        const endI = startI + CLD_NX * CLD_NY;
+        for (let k = startI; k < endI; k++) {
+          const dx = cldLattice[k].x - cx;
+          const dy = cldLattice[k].y - cy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 24.0) cArr[k] += wq * Math.exp(-d2 * inv2SigC);
+        }
+      }
+      // Cohesive parent cumulonimbus cloud wall & anvil directly above the active funnel core so funnel NEVER detaches!
+      const tr = track[t];
+      const tFrac = Math.min(1.0, (t * wrfDtMin) / 18.0);
+      const stormGain = Math.max(0.25 * tFrac, Math.min(1.0, ((f.max_w || 0) - 6) / 20)) * Math.min(1.0, 0.35 + (f.cld_frac || 0) * 1.25);
+      if (tr && stormGain > 0.05) {
+        for (let k = 0; k < N_CLD_CELLS; k++) {
+          const cell = cldLattice[k];
+          const dx = cell.x - tr.x;
+          const dy = cell.y - tr.y;
+          const d2 = dx * dx + dy * dy;
+          const sig = cell.lz === 0 ? 3.2 : (cell.lz === 1 ? 4.1 : 5.0);
+          if (d2 < sig * sig * 4.0) {
+            const amp = cell.lz === 0 ? 1.15 : (cell.lz === 1 ? 0.95 : 0.82);
+            cArr[k] += stormGain * amp * Math.exp(-d2 / (2 * sig * sig));
+          }
+        }
+      }
+      for (let k = 0; k < N_CLD_CELLS; k++) cArr[k] = Math.min(1.0, cArr[k] * 0.62);
+
+      const rArr = rnRaw[t];
+      const rns = f.rain_3d || [];
+      for (let p = 0; p < rns.length; p++) {
+        const [rx, ry, , q] = rns[p];
+        const wq = Math.min(1.0, 0.30 + q * 0.22);
+        for (let k = 0; k < N_RN_CELLS; k++) {
+          const dx = rnLattice[k].x - rx;
+          const dy = rnLattice[k].y - ry;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 20.0) rArr[k] += wq * Math.exp(-d2 * inv2SigR);
+        }
+      }
+      // Keep gentle precipitation shaft trailing near the parent storm cell when heavy rain is active
+      if (tr && (f.rain_max || 0) > 25) {
+        const rBoost = Math.min(0.85, (f.rain_max - 25) / 140);
+        for (let k = 0; k < N_RN_CELLS; k++) {
+          const dx = rnLattice[k].x - (tr.x + 1.1);
+          const dy = rnLattice[k].y - (tr.y + 0.6);
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 18.0) rArr[k] += rBoost * Math.exp(-d2 / (2 * 2.5 * 2.5));
+        }
+      }
+      for (let k = 0; k < N_RN_CELLS; k++) rArr[k] = Math.min(1.0, rArr[k] * 0.62);
+    }
+
+    // Smooth temporal filter (+-4 frames at 15 s = +-60 s window) for silky cloud-timelapse gliding!
+    const halfWin = wrfDtMin <= 0.3 ? 4 : 1;
+    const smoothSeq = (seq, len) => {
+      const out = Array.from({ length: nT }, () => new Float32Array(len));
+      for (let t = 0; t < nT; t++) {
+        let wSum = 0;
+        const dst = out[t];
+        for (let dt = -halfWin; dt <= halfWin; dt++) {
+          const tt = Math.max(0, Math.min(nT - 1, t + dt));
+          const wt = halfWin + 1 - Math.abs(dt);
+          wSum += wt;
+          const src = seq[tt];
+          for (let k = 0; k < len; k++) dst[k] += src[k] * wt;
+        }
+        const invW = 1.0 / wSum;
+        for (let k = 0; k < len; k++) dst[k] *= invW;
+      }
+      return out;
+    };
+    return {
+      cld: smoothSeq(cldRaw, N_CLD_CELLS),
+      rn: smoothSeq(rnRaw, N_RN_CELLS),
+    };
+  }
+
+  for (const [k, frames] of Object.entries(wrfCubeData.scenarios)) {
+    wrfTracks[k] = computeWrfTrack(frames, k);
+    wrfAtmoFields[k] = buildWrfAtmoFields(frames, wrfTracks[k]);
+  }
   const cm1Tracks = {
     ctrl: computeCm1Track(cm1CubeData.runs.ctrl),
     coolsawah: computeCm1Track(cm1CubeData.runs.coolsawah),
   };
 
-  // Continuous, smooth 4-stage lifecycle (clear Forming -> Descending -> Mature -> Dissipating)
+  async function ensureWrfScenarioLoaded(scenKey) {
+    if (wrfCubeData.scenarios[scenKey]) return true;
+    const url = wrfScenarioUrls[scenKey];
+    if (!url) return false;
+    if (pendingLoads.has(scenKey)) return pendingLoads.get(scenKey);
+    const p = (async () => {
+      const subEl = aside.querySelector("#as-sub");
+      if (subEl) subEl.textContent = "Loading 15-second 3D frames…";
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`Failed to fetch ${scenKey}`);
+      const d = await resp.json();
+      wrfCubeData.scenarios[scenKey] = d.frames;
+      if (!wrfCubeData.times.length && d.times) wrfCubeData.times = d.times;
+      wrfTracks[scenKey] = computeWrfTrack(d.frames, scenKey);
+      wrfAtmoFields[scenKey] = buildWrfAtmoFields(d.frames, wrfTracks[scenKey]);
+      return true;
+    })().finally(() => pendingLoads.delete(scenKey));
+    pendingLoads.set(scenKey, p);
+    return p;
+  }
+
+  // Continuous, smooth 4-stage lifecycle expressed in physical minutes (0..60 min since 15:06 WIB)
   function computeWrfLifecycle(tFloat, track, frames) {
     const idx = Math.max(0, Math.min(frames.length - 1, Math.round(tFloat)));
+    const tMin = tFloat * wrfDtMin;
     const localS = track[idx].strength;
-    if (tFloat <= 5.5) {
+    if (tMin <= 11.0) {
       return { stageIdx: 0, stageName: "Forming Aloft", descent: 0.0, opacity: 0.0, darkness: 0.2, widthMul: 0.9, bend: 0.08, touching: false };
     }
-    if (tFloat <= 11.5) {
-      const prog = Math.max(0.05, Math.min(1.0, (tFloat - 5.5) / 6.0));
+    if (tMin <= 23.0) {
+      const prog = Math.max(0.05, Math.min(1.0, (tMin - 11.0) / 12.0));
       return {
         stageIdx: 1,
         stageName: "Funnel Descending",
@@ -449,8 +645,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         touching: prog > 0.90,
       };
     }
-    if (tFloat <= 22.5) {
-      // Continuous mature phase (15:30 to 15:50 WIB) peaking at 15:48-15:50 WIB
+    if (tMin <= 45.0) {
       const intens = Math.max(0.55, Math.min(1.22, localS / 0.058));
       return {
         stageIdx: 2,
@@ -459,12 +654,12 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         opacity: 0.68 + 0.20 * Math.min(1, intens),
         darkness: 0.70 + 0.22 * Math.min(1, intens),
         widthMul: 0.88 + 0.34 * intens,
-        bend: 0.18 + 0.04 * Math.sin(tFloat * 0.4),
+        bend: 0.18 + 0.04 * Math.sin(tMin * 0.2),
         touching: true,
       };
     }
-    // Clear 8-step dissipation window (15:52 to 16:06 WIB)
-    const decay = Math.max(0, Math.min(1.0, (tFloat - 22.5) / 7.0));
+    // Clear 15-minute dissipation window (15:51 to 16:06 WIB)
+    const decay = Math.max(0, Math.min(1.0, (tMin - 45.0) / 14.0));
     const remain = 1.0 - decay;
     return {
       stageIdx: 3,
@@ -482,13 +677,14 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     const i0 = Math.max(0, Math.min(frames.length - 1, Math.floor(tFloat)));
     const i1 = Math.min(frames.length - 1, i0 + 1);
     const a = tFloat - i0;
+    const tMin = tFloat * cm1DtMin;
     const v = frames[i0].v10_max * (1 - a) + frames[i1].v10_max * a;
     const isCool = cm1Scenario === "coolsawah";
-    if (tFloat <= 4.0) {
+    if (tMin <= 4.0) {
       return { stageIdx: 0, stageName: "Forming (Clear Inflow)", descent: 0.0, opacity: 0.0, darkness: 0.15, widthMul: 0.9, bend: 0.06, touching: false };
     }
-    if (tFloat <= 8.5) {
-      const prog = Math.max(0.05, Math.min(1.0, (tFloat - 4.0) / 4.5));
+    if (tMin <= 8.5) {
+      const prog = Math.max(0.05, Math.min(1.0, (tMin - 4.0) / 4.5));
       return {
         stageIdx: 1,
         stageName: "Wall Cloud Descending",
@@ -500,7 +696,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         touching: prog > 0.90,
       };
     }
-    if (tFloat <= 15.5) {
+    if (tMin <= 15.5) {
       const intens = Math.max(0.45, Math.min(1.18, v / 34));
       return {
         stageIdx: 2,
@@ -509,12 +705,11 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         opacity: (isCool ? 0.50 : 0.76) + 0.14 * Math.min(1, intens),
         darkness: (isCool ? 0.45 : 0.76) + 0.16 * Math.min(1, intens),
         widthMul: isCool ? 0.72 : (0.88 + 0.34 * intens),
-        bend: 0.16 + Math.max(0, tFloat - 13) * 0.035,
+        bend: 0.16 + Math.max(0, tMin - 13) * 0.035,
         touching: true,
       };
     }
-    // Clear 9-minute dissipation window (Min 16 to 24)
-    const decay = Math.min(1.0, Math.max(0, (tFloat - 15.5) / 8.0));
+    const decay = Math.min(1.0, Math.max(0, (tMin - 15.5) / 8.0));
     const remain = 1.0 - decay;
     return {
       stageIdx: 3,
@@ -881,9 +1076,12 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   const terrMesh = new THREE.Mesh(terrGeo, terrMat);
   wrfGroup.add(terrMesh);
 
-  // Dedicated high-resolution dynamic Cold Pool & Gust-Front Contour Overlay draped cleanly above 10 m terrain!
+  // Soft Gaussian-diffused Valley Cold Pool Overlay (no blocky cyan GIS rings, naturally pooled on the basin floor!)
+  const cpRawCanvas = document.createElement("canvas");
+  cpRawCanvas.width = 140; cpRawCanvas.height = 118;
+  const cpRawCtx = cpRawCanvas.getContext("2d");
   const cpCanvas = document.createElement("canvas");
-  cpCanvas.width = 360; cpCanvas.height = 300;
+  cpCanvas.width = 280; cpCanvas.height = 236;
   const cpCtx = cpCanvas.getContext("2d");
   const cpTex = new THREE.CanvasTexture(cpCanvas);
   cpTex.minFilter = THREE.LinearFilter;
@@ -896,45 +1094,51 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   coldPoolMesh.position.y = 0.045;
   wrfGroup.add(coldPoolMesh);
 
-  function updateColdPoolOverlay(f) {
+  function updateColdPoolOverlay(f, fNext = null, alpha = 0) {
     if (!showEnv || !f || !f.dt2_s) {
       coldPoolMesh.visible = false;
       return;
     }
-    const cw = cpCanvas.width, ch = cpCanvas.height;
-    const img = cpCtx.createImageData(cw, ch);
+    const rw = cpRawCanvas.width, rh = cpRawCanvas.height;
+    const img = cpRawCtx.createImageData(rw, rh);
     const d = img.data;
-    const dt2G = f.dt2_s;
+    const dt2A = f.dt2_s;
+    const dt2B = (fNext && fNext.dt2_s) ? fNext.dt2_s : null;
+    const hArr = wrfScenario === "flatcaldera" ? hgt_flat : hgt_ctrl;
     let hasCold = false;
-    for (let py = 0; py < ch; py++) {
-      // Canvas py=0 is North (vNorm = 1.0 in dt2_s row ordering)
-      const vNorm = 1.0 - py / (ch - 1);
-      for (let px = 0; px < cw; px++) {
-        const uNorm = px / (cw - 1);
-        const dt2 = sampleGrid(dt2G, uNorm, vNorm);
-        const idx4 = (py * cw + px) * 4;
-        if (dt2 <= -1.0) {
+
+    for (let py = 0; py < rh; py++) {
+      const vNorm = 1.0 - py / (rh - 1);
+      const hy = Math.max(0, Math.min(ny - 1, Math.round(vNorm * (ny - 1))));
+      for (let px = 0; px < rw; px++) {
+        const uNorm = px / (rw - 1);
+        const hx = Math.max(0, Math.min(nx - 1, Math.round(uNorm * (nx - 1))));
+        // Dense rain-cooled outflow naturally pools on the valley floor & lower foothills (< 1,180 m) rather than mountain peaks
+        const elevM = hArr[hy][hx];
+        const valleyWeight = Math.max(0, Math.min(1, (1240 - elevM) / 360));
+        if (valleyWeight <= 0.02) continue;
+
+        let dt2 = sampleGrid(dt2A, uNorm, vNorm);
+        if (dt2B && alpha > 0) dt2 = dt2 * (1 - alpha) + sampleGrid(dt2B, uNorm, vNorm) * alpha;
+        const idx4 = (py * rw + px) * 4;
+        if (dt2 <= -1.2) {
           hasCold = true;
-          // Crisp cyan-blue contour lines at -1.5 C (gust front edge) and -3.0 C (deep cold dome)
-          const isEdge15 = Math.abs(dt2 + 1.5) < 0.14;
-          const isEdge30 = Math.abs(dt2 + 3.0) < 0.18;
-          if (isEdge30) {
-            d[idx4] = 56; d[idx4 + 1] = 189; d[idx4 + 2] = 248; d[idx4 + 3] = 225; // bright icy cyan ring
-          } else if (isEdge15) {
-            d[idx4] = 2; d[idx4 + 1] = 132; d[idx4 + 2] = 199; d[idx4 + 3] = 205;  // crisp cobalt gust front
-          } else {
-            const strength = Math.min(1, (-dt2 - 1.0) / 4.2);
-            d[idx4] = 14;
-            d[idx4 + 1] = Math.round(138 - 44 * strength);
-            d[idx4 + 2] = Math.round(225 - 25 * strength);
-            d[idx4 + 3] = Math.round(40 + 110 * strength);
-          }
+          const rawS = Math.max(0, Math.min(1, (-dt2 - 1.2) / 4.8));
+          const s = rawS * rawS * (3 - 2 * rawS) * valleyWeight; // smoothstep organic wash
+          d[idx4]     = Math.round(32 - 14 * s);
+          d[idx4 + 1] = Math.round(138 - 42 * s);
+          d[idx4 + 2] = Math.round(220 - 15 * s);
+          d[idx4 + 3] = Math.round(115 * s);
         } else {
           d[idx4 + 3] = 0;
         }
       }
     }
-    cpCtx.putImageData(img, 0, 0);
+    cpRawCtx.putImageData(img, 0, 0);
+    cpCtx.clearRect(0, 0, cpCanvas.width, cpCanvas.height);
+    cpCtx.filter = "blur(6px)";
+    cpCtx.drawImage(cpRawCanvas, 0, 0, cpCanvas.width, cpCanvas.height);
+    cpCtx.filter = "none";
     cpTex.needsUpdate = true;
     coldPoolMesh.visible = hasCold;
   }
@@ -1164,7 +1368,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   }
   rebuildAdminLayer("ctrl");
 
-  const wrfFunnel = buildVolumetricTornado(0.18, 0.90, 4.6, 32, 85);
+  const wrfFunnel = buildVolumetricTornado(0.18, 0.90, 3.45, 32, 85);
   wrfGroup.add(wrfFunnel);
 
   let wrfPastTube = null;
@@ -1175,32 +1379,119 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   );
   wrfGroup.add(wrfTrackFutureLine);
 
-  // PAINTERLY SOFT VOLUMETRIC 3D STORM CLOUDS (bright sunlit tops + dark slate storm bellies!)
+  // PAINTERLY SOFT VOLUMETRIC 3D STORM CLOUDS (3-layer slate-grey base -> silver body -> sunlit white anvil, zero black soot!)
   const MAX_CLD = 420, MAX_RN = 64;
-  const wrfCldPos = new Float32Array(MAX_CLD * 3);
-  const wrfCldCol = new Float32Array(MAX_CLD * 3);
+  const wrfCldPos = new Float32Array(N_CLD_CELLS * 3);
+  const wrfCldCol = new Float32Array(N_CLD_CELLS * 3);
+  const wrfCldAlpha = new Float32Array(N_CLD_CELLS);
+  const wrfCldSize = new Float32Array(N_CLD_CELLS);
+  for (let k = 0; k < N_CLD_CELLS; k++) {
+    const cell = cldLattice[k];
+    wrfCldPos[k * 3]     = cell.x;
+    wrfCldPos[k * 3 + 1] = Math.max(2.9, (cell.zKm - WRF_Z0_KM) * WRF_Z_EXAG);
+    wrfCldPos[k * 3 + 2] = -cell.y;
+    // Realistic tropical cumulonimbus palette: misty slate-blue belly -> overcast silver -> sunlit white anvil
+    const rgb = cell.lz === 0 ? [0.64, 0.68, 0.74] : (cell.lz === 1 ? [0.79, 0.82, 0.87] : [0.94, 0.95, 0.97]);
+    wrfCldCol[k * 3]     = rgb[0];
+    wrfCldCol[k * 3 + 1] = rgb[1];
+    wrfCldCol[k * 3 + 2] = rgb[2];
+    wrfCldAlpha[k] = 0.0;
+    wrfCldSize[k] = 8.0;
+  }
   const wrfCldGeo = new THREE.BufferGeometry();
   wrfCldGeo.setAttribute("position", new THREE.BufferAttribute(wrfCldPos, 3));
   wrfCldGeo.setAttribute("color", new THREE.BufferAttribute(wrfCldCol, 3));
-  const wrfCloudPts = new THREE.Points(
-    wrfCldGeo,
-    new THREE.PointsMaterial({ map: puffTexA, size: 6.2, vertexColors: true, transparent: true, opacity: 0.74, depthWrite: false })
-  );
+  wrfCldGeo.setAttribute("aAlpha", new THREE.BufferAttribute(wrfCldAlpha, 1));
+  wrfCldGeo.setAttribute("aSize", new THREE.BufferAttribute(wrfCldSize, 1));
+  const wrfCloudMat = new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: puffTexA }, uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) } },
+    vertexShader: `
+      uniform float uPixelRatio;
+      attribute vec3 color;
+      attribute float aAlpha;
+      attribute float aSize;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vColor = color;
+        vAlpha = aAlpha;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = aSize * uPixelRatio * (270.0 / max(1.0, -mvPosition.z));
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        if (vAlpha < 0.015) discard;
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        float a = tex.a * vAlpha;
+        if (a < 0.01) discard;
+        // Blend cleanly using cloud tint directly (avoid darkening via double multiplication!)
+        gl_FragColor = vec4(mix(vColor * 0.92, vColor, tex.r), a);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+  });
+  const wrfCloudPts = new THREE.Points(wrfCldGeo, wrfCloudMat);
   wrfGroup.add(wrfCloudPts);
 
-  // Soft wispy falling rain-curtain sprites (replaces rigid vertical cylinder bars!)
+  // Soft wispy falling rain-curtain sheets hanging seamlessly from cloud base down to terrain
   const wrfRainGroup = new THREE.Group();
   const wrfRainSprites = [];
-  for (let i = 0; i < MAX_RN; i++) {
+  for (let i = 0; i < N_RN_CELLS; i++) {
     const spr = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: rainCurtainTex, color: 0xdbeafe, transparent: true, opacity: 0.46, depthWrite: false })
+      new THREE.SpriteMaterial({ map: rainCurtainTex, color: 0xcbd5e1, transparent: true, opacity: 0.0, depthWrite: false })
     );
     spr.visible = false;
-    spr.userData = { baseY: 0, phase: Math.random() * Math.PI * 2 };
+    spr.userData = { baseY: 1.5, phase: Math.random() * Math.PI * 2 };
     wrfRainGroup.add(spr);
     wrfRainSprites.push(spr);
   }
   wrfGroup.add(wrfRainGroup);
+
+  function updateWrfCloudsAndRainSmooth(i0, i1, a) {
+    const fields = wrfAtmoFields[wrfScenario];
+    if (!fields) return;
+    const c0 = fields.cld[i0], c1 = fields.cld[i1];
+    const r0 = fields.rn[i0],  r1 = fields.rn[i1];
+    const alphaAttr = wrfCldGeo.attributes.aAlpha.array;
+    const sizeAttr  = wrfCldGeo.attributes.aSize.array;
+    for (let k = 0; k < N_CLD_CELLS; k++) {
+      const d = c0[k] * (1 - a) + c1[k] * a;
+      const lz = cldLattice[k].lz;
+      const maxOp = lz === 0 ? 0.48 : (lz === 1 ? 0.40 : 0.36);
+      alphaAttr[k] = d > 0.05 ? Math.min(maxOp, (d - 0.05) * maxOp * 1.45) : 0.0;
+      const baseSz = lz === 0 ? 8.2 : (lz === 1 ? 9.4 : 10.6);
+      sizeAttr[k]  = baseSz * (0.72 + 0.42 * d);
+    }
+    wrfCldGeo.attributes.aAlpha.needsUpdate = true;
+    wrfCldGeo.attributes.aSize.needsUpdate = true;
+    wrfCloudPts.visible = showClouds;
+
+    for (let k = 0; k < N_RN_CELLS; k++) {
+      const d = r0[k] * (1 - a) + r1[k] * a;
+      const spr = wrfRainSprites[k];
+      if (showClouds && d > 0.08) {
+        const cell = rnLattice[k];
+        const yTerr = sampleTerrainY(cell.x, cell.y, wrfScenario);
+        const yCloudBase = 3.35; // anchored flush inside lower cloud base (no detached straight top edge!)
+        const hShaft = Math.max(1.2, yCloudBase - yTerr + 0.25);
+        const baseY = yTerr + hShaft * 0.48;
+        spr.position.set(cell.x, baseY, -cell.y);
+        spr.scale.set(2.5 + 1.4 * d, hShaft, 1);
+        spr.material.opacity = Math.min(0.32, (d - 0.08) * 0.40);
+        spr.userData.baseY = baseY;
+        spr.visible = true;
+      } else {
+        spr.visible = false;
+      }
+    }
+    wrfRainGroup.visible = showClouds;
+  }
 
   // WRF ambient & inflow wind streaks
   const N_WRF_PART = 1400;
@@ -1548,8 +1839,9 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         nofactory: "What If? Full-Day Rice Paddies (No Urban Belt)",
         nofactory_diurnal: "What If? Full-Day Rice Paddies (No Urban Belt)",
         flatcaldera: "What If? Volcanoes Flattened by 50%",
+        ...wrfCustomLabels,
       };
-      for (const k of Object.keys(wrfCubeData.scenarios)) {
+      for (const k of wrfScenarioOrder) {
         const opt = document.createElement("option");
         opt.value = k; opt.textContent = names[k] || k;
         if (k === wrfScenario) opt.selected = true;
@@ -1616,15 +1908,17 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     if (mode === "wrf") {
       const frames = wrfCubeData.scenarios[wrfScenario];
       const track = wrfTracks[wrfScenario];
+      if (!frames || !track) return;
       const idx = Math.min(frameIdx, frames.length - 1);
       const f = frames[idx];
       const tr = track[idx];
       const lc = computeWrfLifecycle(idx, track, frames);
-      const [hh, mm] = f.t.split(":").map(Number);
-      const wib = `${String((hh + 7) % 24).padStart(2, "0")}:${String(mm).padStart(2, "0")} WIB`;
-      lblTime.innerHTML = `${wib} <small>${f.t} UTC</small>`;
+      const clk = formatWrfClock(f.t);
+      const wib = clk.wib;
+      const stepNote = wrfDtMin <= 0.3 ? " · 15 s step" : "";
+      lblTime.innerHTML = `${clk.wib} <small>${clk.utc}${stepNote}</small>`;
 
-      const cldFrac = f.cld_frac ?? Math.min(1, idx / 20);
+      const cldFrac = f.cld_frac ?? Math.min(1, (idx * wrfDtMin) / 40);
       updateAtmosphereLighting(0.10 + 0.90 * Math.min(1, cldFrac * 1.15));
       updateWrfTerrainMesh(f);
 
@@ -1642,7 +1936,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         descent: lc.descent, bend: lc.bend, touching: lc.touching, opacity: lc.opacity,
       };
 
-      const startTrack = 6;
+      const startTrack = wrfMinToIdx(12);
       const pastPts = idx >= startTrack ? track.slice(startTrack, idx + 1).map(p => new THREE.Vector3(p.x, p.yTerr + 0.14, -p.y)) : [];
       wrfPastTube = updateTrackTube(wrfGroup, wrfPastTube, pastPts, 0.085);
       if (wrfPastTube) wrfPastTube.visible = showVort;
@@ -1657,45 +1951,8 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         wrfTrackFutureLine.visible = false;
       }
 
-      // Painterly 3D storm clouds (high-contrast sunlit white anvil tops over deep charcoal-slate bases!)
-      const clds = f.clouds || [];
-      const nC = Math.min(clds.length, MAX_CLD);
-      for (let i = 0; i < MAX_CLD; i++) {
-        if (i < nC) {
-          const [cx, cy, czKm] = clds[i];
-          wrfCldPos[i * 3]     = cx;
-          wrfCldPos[i * 3 + 1] = Math.max(0.95, (czKm - WRF_Z0_KM) * WRF_Z_EXAG);
-          wrfCldPos[i * 3 + 2] = -cy;
-          const hFrac = Math.max(0, Math.min(1, (czKm - 1.4) / 4.4));
-          const tone = 0.24 + 0.72 * hFrac; // Deep dark storm base (0.24) up to sunlit cream-white anvil (0.96)!
-          wrfCldCol[i * 3] = tone * 0.96; wrfCldCol[i * 3 + 1] = tone * 0.97; wrfCldCol[i * 3 + 2] = Math.min(1, tone * 1.01);
-        } else {
-          wrfCldPos[i * 3 + 1] = -999;
-        }
-      }
-      wrfCldGeo.attributes.position.needsUpdate = true;
-      wrfCldGeo.attributes.color.needsUpdate = true;
-      wrfCloudPts.visible = showClouds;
-
-      // Wispy slanted rain-curtain sheets hanging gently from cloud base to valley floor (no rigid vertical bars!)
-      const rns = f.rain_3d || [];
-      const stepR = Math.max(1, Math.ceil(rns.length / MAX_RN));
-      let rCount = 0;
-      for (let i = 0; i < rns.length && rCount < MAX_RN; i += stepR) {
-        const [rx, ry, rzKm, qrv] = rns[i];
-        const spr = wrfRainSprites[rCount++];
-        const yTerr = sampleTerrainY(rx, ry, wrfScenario);
-        const yTop = Math.max(yTerr + 1.2, (rzKm - WRF_Z0_KM) * WRF_Z_EXAG);
-        const hShaft = Math.max(1.4, Math.min(3.4, yTop - yTerr + 0.6));
-        const baseY = yTerr + hShaft * 0.48;
-        spr.position.set(rx, baseY, -ry);
-        spr.scale.set(1.1 + Math.min(1.5, qrv * 0.35), hShaft, 1);
-        spr.material.opacity = Math.min(0.62, 0.24 + qrv * 0.10);
-        spr.userData.baseY = baseY;
-        spr.visible = showClouds;
-      }
-      for (let i = rCount; i < MAX_RN; i++) wrfRainSprites[i].visible = false;
-      wrfRainGroup.visible = showClouds;
+      // Smooth 60-fps interpolated cloud canopy & falling rain curtains (zero frame-to-frame popping!)
+      updateWrfCloudsAndRainSmooth(idx, idx, 0);
 
       wrfPartPts.visible = showParticles;
       rebuildAdminLayer(wrfScenario);
@@ -1724,10 +1981,10 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
       aside.querySelector("#sp1-title").textContent = "Clockwise Spin Across the Hour (15:06–16:06 WIB)";
       aside.querySelector("#sp2-title").textContent = "Storm Updraft Lift Speed (m/s)";
       renderSparkline(aside.querySelector("#sp1"), frames.map(d => d.max_cyc), idx, "#1d5fb0", 0, 0.095, 0.05, "Severe funnel spin");
-      renderSparkline(aside.querySelector("#sp2"), frames.map(d => d.max_w), idx, "#a2431a", 0, 38);
+      renderSparkline(aside.querySelector("#sp2"), frames.map(d => d.max_w), idx, "#a2431a", 0, 42);
 
       const tourObj = STORY_STEPS.find(s => s.id === activeTour);
-      if (tourObj && tourObj.mode === "wrf" && tourObj.frameIdx === idx && tourObj.scenario === wrfScenario) {
+      if (tourObj && tourObj.mode === "wrf" && wrfMinToIdx(tourObj.tMin) === idx && tourObj.scenario === wrfScenario) {
         aside.querySelector("#as-notes").innerHTML = tourObj.note;
       } else {
         aside.querySelector("#as-notes").innerHTML = lc.stageIdx === 0
@@ -1746,7 +2003,8 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
       const tr = track[idx];
       const lc = computeCm1Lifecycle(idx, frames);
       const kmh = Math.round(f.v10_max * 3.6);
-      lblTime.innerHTML = `Minute ${f.t.toFixed(0)} <small>${lc.stageName}</small>`;
+      const cm1StepNote = cm1DtMin <= 0.3 ? " · 15 s step" : "";
+      lblTime.innerHTML = `${formatCm1Time(f.t)} <small>${lc.stageName}${cm1StepNote}</small>`;
 
       const stormDark = Math.min(1, 0.18 + (f.dbz_max ?? 0) / 85 + (f.clouds?.length ?? 0) / 380);
       updateAtmosphereLighting(stormDark);
@@ -1765,7 +2023,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         descent: lc.descent, bend: lc.bend, touching: lc.touching, opacity: lc.opacity,
       };
 
-      const startT = 8;
+      const startT = cm1MinToIdx(8);
       const pastPts = idx >= startT ? track.slice(startT, idx + 1).map(p => new THREE.Vector3(p.x * CM1_XY, 0.07, -p.y * CM1_XY)) : [];
       cm1PastTube = updateTrackTube(cm1Group, cm1PastTube, pastPts, 0.055);
       if (cm1PastTube) cm1PastTube.visible = showVort;
@@ -1829,27 +2087,40 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
       renderSparkline(aside.querySelector("#sp2"), frames.map(d => d.cyc_max), idx, "#1d5fb0", 0, 4.8);
 
       const tourObj = STORY_STEPS.find(s => s.id === activeTour);
-      if (tourObj && tourObj.mode === "cm1" && tourObj.frameIdx === idx && tourObj.scenario === cm1Scenario) {
+      if (tourObj && tourObj.mode === "cm1" && cm1MinToIdx(tourObj.tMin) === idx && tourObj.scenario === cm1Scenario) {
         aside.querySelector("#as-notes").innerHTML = tourObj.note;
       } else {
+        const cmT = formatCm1Time(f.t);
         aside.querySelector("#as-notes").innerHTML = lc.stageIdx === 0
-          ? `<b>Stage 1, Clear inflow (Min ${f.t.toFixed(0)}):</b> Warm air converges along the shear boundary before cloud condensation begins. No funnel exists yet.`
+          ? `<b>Stage 1, Clear inflow (${cmT}):</b> Warm air converges along the shear boundary before cloud condensation begins. No funnel exists yet.`
           : lc.stageIdx === 1
-          ? `<b>Stage 2, Wall cloud lowering (Min ${f.t.toFixed(0)}):</b> Real cloud water condenses overhead and a translucent pale-grey funnel descends toward the surface.`
+          ? `<b>Stage 2, Wall cloud lowering (${cmT}):</b> Real cloud water condenses overhead and a translucent pale-grey funnel descends toward the surface.`
           : lc.stageIdx === 2
-          ? `<b>Stage 3, Mature touchdown (Min ${f.t.toFixed(0)}):</b> A dark charcoal-grey column spins at <b>${kmh} km/h</b> with <b>${f.dp_min.toFixed(1)} hPa</b> suction, kicking up a wide pale mist skirt and tumbling roofing debris.`
-          : `<b>Stage 4, Cold-pool undercut and rope-out (Min ${f.t.toFixed(0)}):</b> The blue <b>${(f.thp_min ?? 0).toFixed(1)} °C</b> cold pool spreads across the floor, severing inflow so the funnel thins into a pale rope, lifts, and dissolves.`;
+          ? `<b>Stage 3, Mature touchdown (${cmT}):</b> A dark charcoal-grey column spins at <b>${kmh} km/h</b> with <b>${f.dp_min.toFixed(1)} hPa</b> suction, kicking up a wide pale mist skirt and tumbling roofing debris.`
+          : `<b>Stage 4, Cold-pool undercut and rope-out (${cmT}):</b> The blue <b>${(f.thp_min ?? 0).toFixed(1)} °C</b> cold pool spreads across the floor, severing inflow so the funnel thins into a pale rope, lifts, and dissolves.`;
       }
     }
   }
 
-  function jumpToState({ mode: m, scenario, frameIdx: idx, preset = "overview", tourId = null }) {
-    if (m) mode = m;
+  async function jumpToState({ mode: m, scenario, frameIdx: idx, tMin, preset = "overview", tourId = null }) {
+    const reqId = ++scenarioReqSeq;
+    const nextMode = m || mode;
+    if (nextMode === "wrf" && scenario) {
+      await ensureWrfScenarioLoaded(scenario);
+      if (reqId !== scenarioReqSeq) return;
+    }
+    mode = nextMode;
     if (scenario) {
       if (mode === "wrf") wrfScenario = scenario;
       else cm1Scenario = scenario;
     }
-    if (typeof idx === "number") { frameIdx = idx; smoothT = idx; }
+    if (typeof tMin === "number") {
+      frameIdx = mode === "wrf" ? wrfMinToIdx(tMin) : cm1MinToIdx(tMin);
+      smoothT = frameIdx;
+    } else if (typeof idx === "number") {
+      frameIdx = idx;
+      smoothT = idx;
+    }
     setTourHighlight(tourId);
     syncModeUI();
     if (preset) applyCameraPreset(preset);
@@ -1859,16 +2130,23 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   tourBar.querySelectorAll(".tour-btn").forEach(btn => {
     btn.onclick = () => {
       const s = STORY_STEPS.find(x => x.id === btn.dataset.tour);
-      if (s) jumpToState({ mode: s.mode, scenario: s.scenario, frameIdx: s.frameIdx, preset: s.preset, tourId: s.id });
+      if (s) jumpToState({ mode: s.mode, scenario: s.scenario, tMin: s.tMin, preset: s.preset, tourId: s.id });
     };
   });
 
-  topBar.querySelector("#btn-mode-wrf").onclick = () => jumpToState({ mode: "wrf", frameIdx: 19, preset: "overview" });
-  topBar.querySelector("#btn-mode-cm1").onclick = () => jumpToState({ mode: "cm1", frameIdx: 13, preset: "overview" });
-  selScenario.onchange = () => {
+  topBar.querySelector("#btn-mode-wrf").onclick = () => jumpToState({ mode: "wrf", tMin: 38, preset: "overview" });
+  topBar.querySelector("#btn-mode-cm1").onclick = () => jumpToState({ mode: "cm1", tMin: 13, preset: "overview" });
+  selScenario.onchange = async () => {
+    const reqId = ++scenarioReqSeq;
     setTourHighlight(null);
-    if (mode === "wrf") wrfScenario = selScenario.value;
-    else cm1Scenario = selScenario.value;
+    const chosen = selScenario.value;
+    if (mode === "wrf") {
+      await ensureWrfScenarioLoaded(chosen);
+      if (reqId !== scenarioReqSeq) return;
+      wrfScenario = chosen;
+    } else {
+      cm1Scenario = chosen;
+    }
     renderFrame();
     window.dispatchEvent(new CustomEvent("ai2les-scenario", { detail: { mode, scenario: mode === "wrf" ? wrfScenario : cm1Scenario } }));
   };
@@ -1882,7 +2160,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   aside.querySelectorAll("#as-lifecycle .lc-step").forEach(btn => {
     btn.onclick = () => {
       const st = Number(btn.dataset.lc);
-      const targetIdx = mode === "wrf" ? [3, 9, 19, 26][st] : [2, 6, 13, 20][st];
+      const targetIdx = mode === "wrf" ? wrfMinToIdx([6, 18, 38, 52][st]) : cm1MinToIdx([2, 6, 13, 20][st]);
       frameIdx = targetIdx;
       smoothT = targetIdx;
       rngTime.value = frameIdx;
@@ -1900,12 +2178,12 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
   whenBar.querySelector("#btn-prev").onclick = () => {
     setTourHighlight(null);
     const n = mode === "wrf" ? wrfCubeData.times.length : cm1CubeData.times_min.length;
-    frameIdx = (frameIdx - 1 + n) % n; rngTime.value = frameIdx; renderFrame();
+    frameIdx = (frameIdx - 1 + n) % n; smoothT = frameIdx; rngTime.value = frameIdx; renderFrame();
   };
   whenBar.querySelector("#btn-next").onclick = () => {
     setTourHighlight(null);
     const n = mode === "wrf" ? wrfCubeData.times.length : cm1CubeData.times_min.length;
-    frameIdx = (frameIdx + 1) % n; rngTime.value = frameIdx; renderFrame();
+    frameIdx = (frameIdx + 1) % n; smoothT = frameIdx; rngTime.value = frameIdx; renderFrame();
   };
   btnPlay.onclick = () => {
     playing = !playing;
@@ -1930,7 +2208,9 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     else animateVolumetricTornado(cm1Funnel, nowSec, c.spinRate);
 
     if (mode === "wrf" && showParticles) {
-      const f = wrfCubeData.scenarios[wrfScenario][Math.min(frameIdx, wrfCubeData.times.length - 1)];
+      const scFrames = wrfCubeData.scenarios[wrfScenario];
+      if (!scFrames || !scFrames.length) return;
+      const f = scFrames[Math.min(frameIdx, scFrames.length - 1)];
       const uG = f.u_s, vG = f.v_s;
       const nyG = uG.length, nxG = uG[0].length;
       const pos = wrfPartGeo.attributes.position.array;
@@ -2018,9 +2298,10 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
 
   function updateSmoothGliding(dtSec) {
     const n = mode === "wrf" ? wrfCubeData.times.length : cm1CubeData.times_min.length;
+    const framesPerSec = mode === "wrf" ? (3.6 / wrfDtMin) : (1.8 / cm1DtMin);
     if (playing) {
-      // Smooth continuous playback (~1.8 frames/sec at 1x speed) through the entire dissipation stage
-      smoothT += dtSec * 1.8 * speed;
+      // Constant physical playback speed (~3.6 sim-min/s in WRF, ~1.8 sim-min/s in CM1 at 1x)
+      smoothT += dtSec * framesPerSec * speed;
       if (smoothT >= n - 0.05) smoothT = 0;
       const newIdx = Math.min(n - 1, Math.floor(smoothT + 0.001));
       if (newIdx !== frameIdx) {
@@ -2029,7 +2310,7 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
         renderFrame();
       }
     } else {
-      if (Math.abs(smoothT - frameIdx) > 4.0) smoothT = frameIdx;
+      if (Math.abs(smoothT - frameIdx) > (4.0 / (mode === "wrf" ? wrfDtMin : cm1DtMin))) smoothT = frameIdx;
       else smoothT += (frameIdx - smoothT) * Math.min(1, dtSec * 12.0);
     }
 
@@ -2040,6 +2321,8 @@ export function createVortexCubeExplorer(terrainData, wrfCubeData, cm1CubeData, 
     if (mode === "wrf") {
       const frames = wrfCubeData.scenarios[wrfScenario];
       const track = wrfTracks[wrfScenario];
+      if (!frames || !track) return;
+      updateWrfCloudsAndRainSmooth(i0, i1, a);
       const gx = track[i0].x * (1 - a) + track[i1].x * a;
       const gy = track[i0].y * (1 - a) + track[i1].y * a;
       const yT = sampleTerrainY(gx, gy, wrfScenario);
