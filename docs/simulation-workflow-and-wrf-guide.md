@@ -27,7 +27,7 @@
 [6. Verification Notebooks]   notebooks/01..09 (*.ipynb -> figures/01..21.png)
          │
          ▼
-[7. Interactive Dashboard]    src/export_dashboard_data.py + export_admin_boundaries.py + export_terrain_textures.py
+[7. Interactive Dashboard]    src/export_dashboard_data.py + export_15s_cubes.py + export_admin_boundaries.py + export_terrain_textures.py
                               -> cd dashboard && npm run build
 ```
 
@@ -103,15 +103,20 @@ To resolve the `~150 m` funnel core cleanly without `111 m` grid averaging:
 1. Apply [cm1_configs/init3d_rancaekek_iinit12.patch](../cm1_configs/init3d_rancaekek_iinit12.patch) to `CM1 cm1r22.0` (`init3d.F`) and recompile `cm1.exe`. This custom `iinit = 12` option initializes a clean low-level caldera shear-line boundary with a warm updraft seed (and supports the `NO-BOUNDARY` null control by setting boundary shear to zero).
 2. Run with the extracted `681 m` valley sounding ([input_sounding_wrfd03_08Z_675m](../cm1_configs/input_sounding_wrfd03_08Z_675m) for `CTRL`; [input_sounding_wrfd03_08Z_coolsawah](../cm1_configs/input_sounding_wrfd03_08Z_coolsawah) for `COOL-SAWAH`) and [namelist.input.50m](../cm1_configs/namelist.input.50m) / [namelist.input.25m](../cm1_configs/namelist.input.25m). An optional translating-frame sensitivity run (`imove = 1`, `umove = 3.57`, `vmove = -2.15`, matching ITB's `15 km/h` `NW → SE` motion with `bbc = 3` surface drag) quantifies the `+30.7 km/h` northeast-flank wind asymmetry (`124.8` vs. `94.2 km/h`).
 
-### Step 6: Verification Notebooks & Dashboard Export
+### Step 6: Verification Notebooks, 15-Second Cube Export & Dashboard Build
 1. Run Notebooks `01` through `09` in [notebooks/](../notebooks/) (using diagnostics in [src/diagnostics/indices.py](../src/diagnostics/indices.py)) to regenerate all 22 figures in [figures/](../figures/).
-2. Export compact web JSONs, draped BIG boundaries, and high-res 3D terrain textures:
+2. **15-Second High-Frequency Output Pipeline (Full Hour `15:06 to 16:06 WIB`):**
+   * Writing full 200+ variable `wrfout_d05` files every 15 seconds (~`28.8 s` per write on `211 × 181 × 80`) would make a 1-hour LES run I/O-bound. Instead, configure WRF's runtime I/O stream `auxhist2` with a slim 15-variable field list (`iofields_filename = "my_iofields_15s.txt"`, `auxhist2_interval_s = 15`, `frames_per_auxhist2 = 40`), keeping only `U, V, W, T, P, PB, PH, PHB, QCLOUD, QRAIN, QGRAUP, U10, V10, T2, PSFC` + `REFL_10CM`. This cuts write time **10.5×** (`28.8 s → 2.7 s` per write) and produces **241 frames** (`08:06:00` to `09:06:00 UTC`) across all four `111 m` WRF scenarios (`CTRL`, `Obs-Guided`, `NO-FACTORY`, `SMOOTHED-CALDERA`).
+   * For `CM1 25 m`, set `tapfrq = 15.0` to export **97 frames** (`0 to 24 min` at `15 s`) for both `CTRL` and `COOL-SAWAH`.
+   * Run [src/export_15s_cubes.py](../src/export_15s_cubes.py) to track the `0 to 1.2 km AGL` column-minimum clockwise vorticity core and pack compact 15-second cubes (`wrf_d05_ctrl.json`, `wrf_d05_obs_guided.json`, `wrf_d05_nofactory.json`, `wrf_d05_flatcaldera.json`, and `cm1_25m_cube.json`).
+3. Export remaining web JSONs (including `dashboard/src/data/open_advanced_viz.json` for the interactive 45° Skew-T Log-P sounding and WeatherNext 3 `0.1°` `00Z/03Z/06Z` lead-time explorer), draped BIG boundaries, and high-res 3D terrain textures:
    ```bash
-   python src/export_dashboard_data.py        # basin_terrain, wrf_d05_cube, cm1_25m_cube, timelines, vertical_slices
+   python src/export_dashboard_data.py        # basin_terrain, timelines, vertical_slices, open_advanced_viz
+   python src/export_15s_cubes.py             # 241-frame 15 s WRF d05 cubes & 97-frame 15 s CM1 25 m cube
    python src/export_admin_boundaries.py      # BIG Kecamatan/Kabupaten borders + ITB observed swath
    python src/export_terrain_textures.py      # 1400x1200 10 m WorldCover + 30 m hillshade JPEGs
    ```
-3. Build or preview the interactive dashboard:
+4. Build or preview the interactive dashboard:
    ```bash
    cd dashboard
    npm install
@@ -133,8 +138,9 @@ Defining a stable, physically accurate WRF setup across a **240× grid cascade (
 | **`d02`** | `3,000 m` | `109 × 97 × 80` | `12 s` | Shin-Hong (`11`) | Off (`0`, explicit) | Off (`0`) | `30 min` |
 | **`d03`** | `1,000 m` | `151 × 121 × 80` | `4 s` | Shin-Hong (`11`) | Off (`0`, explicit) | SLUCM (`1`) | `15 min` |
 | **`d04`** | `333 m` | `169 × 145 × 80` | `1.5 s` | Shin-Hong (`11`) | Off (`0`, explicit) | SLUCM (`1`) | `5 min` |
-| **`d05`** | `111 m` | `211 × 181 × 80` | `0.5 s` | **3D LES (`0`, `km_opt=2`)** | Off (`0`, explicit) | SLUCM (`1`) | `2 min` |
+| **`d05`** | `111 m` | `211 × 181 × 80` | `0.5 s` | **3D LES (`0`, `km_opt=2`)** | Off (`0`, explicit) | SLUCM (`1`) | `15 s` (`auxhist2`, 241 frames) & `2 min` (`wrfout`) |
 | **`d06`** | `37 m` | `151 × 151 × 80` | `0.2 s` | **3D LES (`0`, `km_opt=2`)** | Off (`0`, explicit) | SLUCM (`1`) | `1 min` |
+| **`CM1 25 m`** | `25 m` | Stretched core (`2.2 × 2.2 km` uniform) | `0.25 s` | **TKE LES + Morrison** | Off (explicit) | Sounding PBL | `15 s` (`tapfrq = 15.0`, 97 frames) |
 
 ### Critical `namelist.input` Choices & Why Each One Matters
 

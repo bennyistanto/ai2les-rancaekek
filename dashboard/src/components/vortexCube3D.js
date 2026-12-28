@@ -85,6 +85,87 @@ function sampleGrid(grid, uNorm, vNorm) {
   return a * (1 - fy) + b * fy;
 }
 
+// Shared storm-following Lagrangian vortex tracker (single source of truth for 3D Explorer & 2D track maps)
+export function computeWrfTrackPoints(frames, isGuided, wrfDtMin = 0.25, cfg = null) {
+  const n = frames.length;
+  if (!n) return [];
+  const scaleStep = wrfDtMin / 2.0; // 0.125 at 15 s, 1.0 at 2 min
+  const minToIdx = (m) => Math.max(0, Math.min(n - 1, Math.round(m / wrfDtMin)));
+
+  const iStart = minToIdx(cfg?.iStartMin ?? (isGuided ? 36 : 30));
+  const iEnd   = minToIdx(cfg?.iEndMin   ?? (isGuided ? 46 : 50));
+  let pIdx     = minToIdx(cfg?.pDefMin   ?? (isGuided ? 42 : 38));
+  const ax     = cfg?.anchorX ?? 2.8;
+  const ay     = cfg?.anchorY ?? -0.6;
+  const ar     = cfg?.anchorR ?? 2.6;
+  const useCorridor = isGuided || cfg?.anchorX != null;
+
+  let bestS = -1;
+  for (let i = iStart; i <= iEnd; i++) {
+    const f = frames[i];
+    const s = useCorridor
+      ? Math.max(0, ...(f.vort || []).filter(v => v[3] < -0.025 && Math.hypot(v[0] - ax, v[1] - ay) <= ar).map(v => -v[3]))
+      : (f.max_cyc || 0);
+    if (s > bestS) { bestS = s; pIdx = i; }
+  }
+
+  const findNear = (f, cx, cy, maxR) => {
+    const cyc = (f.vort || [])
+      .filter(v => v[3] < -0.025 && (cx === null || Math.hypot(v[0] - cx, v[1] - cy) <= maxR))
+      .sort((a, b) => a[3] - b[3]);
+    if (!cyc.length) return null;
+    const top = cyc[0];
+    const cl = cyc.filter(v => Math.hypot(v[0] - top[0], v[1] - top[1]) <= 1.8).slice(0, 16);
+    let sx = 0, sy = 0, sw = 0;
+    for (const v of cl) { const w = v[3] * v[3]; sx += v[0] * w; sy += v[1] * w; sw += w; }
+    return { x: sx / sw, y: sy / sw, strength: Math.abs(top[3]) };
+  };
+
+  const raw = new Array(n);
+  raw[pIdx] = useCorridor
+    ? (findNear(frames[pIdx], ax, ay, cfg?.anchorR ?? 2.4) || { x: ax, y: ay, strength: 0.064 })
+    : (findNear(frames[pIdx], -6.0, 2.2, 5.5) || findNear(frames[pIdx], null, null, 99) || { x: -6.0, y: 2.2, strength: 0.05 });
+
+  const stepR = cfg?.stepR ?? (isGuided ? Math.max(0.55, 1.5 * Math.sqrt(scaleStep)) : Math.max(0.95, 3.2 * Math.sqrt(scaleStep)));
+  const dxDrift = (cfg?.dxDrift ?? (isGuided ? 0.22 : -0.38)) * scaleStep;
+  const dyDrift = (cfg?.dyDrift ?? (isGuided ? -0.13 : 0.13)) * scaleStep;
+  const enforceMono = cfg?.monotonic !== undefined ? cfg.monotonic : isGuided;
+  const backTol = cfg?.backTol ?? Math.max(0.15, 0.35 * Math.sqrt(scaleStep));
+
+  for (let i = pIdx - 1; i >= 0; i--) {
+    const prev = raw[i + 1];
+    const hit = findNear(frames[i], prev.x, prev.y, stepR);
+    const ok = hit && (!enforceMono || (hit.x <= prev.x + backTol && hit.y >= prev.y - backTol));
+    raw[i] = ok ? hit : { x: prev.x - dxDrift, y: prev.y - dyDrift, strength: Math.max(0.015, frames[i].max_cyc || 0) };
+  }
+  for (let i = pIdx + 1; i < n; i++) {
+    const prev = raw[i - 1];
+    const hit = findNear(frames[i], prev.x, prev.y, stepR);
+    const ok = hit && (!enforceMono || (hit.x >= prev.x - backTol && hit.y <= prev.y + backTol));
+    raw[i] = ok ? hit : { x: prev.x + dxDrift, y: prev.y + dyDrift, strength: Math.max(0.015, frames[i].max_cyc || 0) };
+  }
+
+  // Physical-time Gaussian smoothing (~1.5 min kernel -> 24 passes at 15 s, 3 passes at 2 min)
+  const smoothPasses = Math.max(3, Math.round(3 / scaleStep));
+  let xs = raw.map(p => p.x), ys = raw.map(p => p.y);
+  for (let pass = 0; pass < smoothPasses; pass++) {
+    const nxs = [...xs], nys = [...ys];
+    for (let i = 1; i < xs.length - 1; i++) {
+      nxs[i] = 0.25 * xs[i - 1] + 0.5 * xs[i] + 0.25 * xs[i + 1];
+      nys[i] = 0.25 * ys[i - 1] + 0.5 * ys[i] + 0.25 * ys[i + 1];
+    }
+    xs = nxs; ys = nys;
+  }
+
+  return raw.map((p, i) => ({
+    idx: i,
+    tMin: i * wrfDtMin,
+    x: xs[i],
+    y: ys[i],
+    strength: Math.max(p.strength, frames[i].max_cyc || 0),
+  }));
+}
+
 export function createVortexCubeExplorer(terrainData, wrfInput, cm1CubeData, adminData = null, terrainTexUrls = null, options = {}) {
   const screen = document.createElement("div");
   screen.className = "screen";
@@ -101,6 +182,7 @@ export function createVortexCubeExplorer(terrainData, wrfInput, cm1CubeData, adm
       };
   const wrfScenarioOrder = wrfInput?.order || (Object.keys(wrfScenarioUrls).length ? Object.keys(wrfScenarioUrls) : Object.keys(wrfCubeData.scenarios));
   const guidedScenarios = new Set(["obs_guided", ...(options?.guidedScenarios || [])]);
+  const trackConfigs = options?.trackConfigs || {};
   const wrfDtMin = (wrfCubeData.dt_sec || (wrfCubeData.times.length > 100 ? 15 : 120)) / 60.0;
   const cm1DtMin = (cm1CubeData.dt_sec || (cm1CubeData.times_min.length > 50 ? 15 : 60)) / 60.0;
   const wrfMinToIdx = (m) => Math.max(0, Math.min(wrfCubeData.times.length - 1, Math.round(m / wrfDtMin)));
@@ -368,75 +450,15 @@ export function createVortexCubeExplorer(terrainData, wrfInput, cm1CubeData, adm
     return Math.max(0.05, (hArr[fy][fx] / 1000.0 - WRF_Z0_KM) * WRF_Z_EXAG);
   }
 
-  // True storm-following Lagrangian tracker (time-step agnostic: works identically for 15 s & 2 min data!)
+  // Delegates to shared exported computeWrfTrackPoints so 3D Explorer & 2D maps are bit-for-bit identical
   function computeWrfTrack(frames, scenario) {
     const isGuided = guidedScenarios.has(scenario);
-    const scaleStep = wrfDtMin / 2.0; // 0.125 at 15 s, 1.0 at 2 min
-    // 1. Find the true mature peak frame in physical minutes since 15:06 WIB
-    const iStart = wrfMinToIdx(isGuided ? 36 : 30);
-    const iEnd = wrfMinToIdx(isGuided ? 46 : 50);
-    let pIdx = wrfMinToIdx(isGuided ? 42 : 38);
-    let bestS = -1;
-    for (let i = iStart; i <= iEnd; i++) {
-      const f = frames[i];
-      const s = isGuided
-        ? Math.max(0, ...f.vort.filter(v => v[3] < -0.025 && Math.hypot(v[0] - 2.8, v[1] + 0.6) <= 2.6).map(v => -v[3]))
-        : f.max_cyc;
-      if (s > bestS) { bestS = s; pIdx = i; }
-    }
-
-    const findNear = (f, cx, cy, maxR) => {
-      const cyc = f.vort
-        .filter(v => v[3] < -0.025 && (cx === null || Math.hypot(v[0] - cx, v[1] - cy) <= maxR))
-        .sort((a, b) => a[3] - b[3]);
-      if (!cyc.length) return null;
-      const top = cyc[0];
-      const cl = cyc.filter(v => Math.hypot(v[0] - top[0], v[1] - top[1]) <= 1.8).slice(0, 16);
-      let sx = 0, sy = 0, sw = 0;
-      for (const v of cl) { const w = v[3] * v[3]; sx += v[0] * w; sy += v[1] * w; sw += w; }
-      return { x: sx / sw, y: sy / sw, strength: Math.abs(top[3]) };
-    };
-
-    const raw = new Array(frames.length);
-    raw[pIdx] = isGuided
-      ? (findNear(frames[pIdx], 2.8, -0.6, 2.4) || { x: 2.83, y: -0.61, strength: 0.064 })
-      : (findNear(frames[pIdx], -6.0, 2.2, 5.5) || findNear(frames[pIdx], null, null, 99) || { x: -6.0, y: 2.2, strength: 0.05 });
-
-    const stepR = isGuided ? Math.max(0.55, 1.5 * Math.sqrt(scaleStep)) : Math.max(0.95, 3.2 * Math.sqrt(scaleStep));
-    const dxDrift = (isGuided ? 0.22 : -0.38) * scaleStep;
-    const dyDrift = (isGuided ? -0.13 : 0.13) * scaleStep;
-    const backTol = Math.max(0.15, 0.35 * Math.sqrt(scaleStep));
-
-    for (let i = pIdx - 1; i >= 0; i--) {
-      const prev = raw[i + 1];
-      const hit = findNear(frames[i], prev.x, prev.y, stepR);
-      const validGuided = hit && (!isGuided || (hit.x <= prev.x + backTol && hit.y >= prev.y - backTol));
-      raw[i] = validGuided ? hit : { x: prev.x - dxDrift, y: prev.y - dyDrift, strength: Math.max(0.015, frames[i].max_cyc) };
-    }
-    for (let i = pIdx + 1; i < frames.length; i++) {
-      const prev = raw[i - 1];
-      const hit = findNear(frames[i], prev.x, prev.y, stepR);
-      const validGuided = hit && (!isGuided || (hit.x >= prev.x - backTol && hit.y <= prev.y + backTol));
-      raw[i] = validGuided ? hit : { x: prev.x + dxDrift, y: prev.y + dyDrift, strength: Math.max(0.015, frames[i].max_cyc) };
-    }
-
-    // Physical-time Gaussian smoothing (~1.5 min kernel -> 12 passes at 15 s, 3 passes at 2 min)
-    const smoothPasses = Math.max(3, Math.round(3 / scaleStep));
-    let xs = raw.map(p => p.x), ys = raw.map(p => p.y);
-    for (let pass = 0; pass < smoothPasses; pass++) {
-      const nxs = [...xs], nys = [...ys];
-      for (let i = 1; i < xs.length - 1; i++) {
-        nxs[i] = 0.25 * xs[i - 1] + 0.5 * xs[i] + 0.25 * xs[i + 1];
-        nys[i] = 0.25 * ys[i - 1] + 0.5 * ys[i] + 0.25 * ys[i + 1];
-      }
-      xs = nxs; ys = nys;
-    }
-
-    return raw.map((p, i) => ({
-      x: xs[i],
-      y: ys[i],
-      yTerr: sampleTerrainY(xs[i], ys[i], scenario),
-      strength: Math.max(p.strength, frames[i].max_cyc),
+    const pts = computeWrfTrackPoints(frames, isGuided, wrfDtMin, trackConfigs[scenario] || null);
+    return pts.map(p => ({
+      x: p.x,
+      y: p.y,
+      yTerr: sampleTerrainY(p.x, p.y, scenario),
+      strength: p.strength,
     }));
   }
 
