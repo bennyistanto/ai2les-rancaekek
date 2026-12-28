@@ -38,6 +38,11 @@ At `6.95°S`, Earth's rotational Coriolis force ($f \approx -1.75 \times 10^{-5}
   - *Built-up urban and industrial roofs intensify and sustain the funnel:* Replacing the warm urban surface layer with cool flooded rice paddies (`CM1 25 m COOL-SAWAH`, `-2.5 °C`) cuts peak spin by **`-55%`**, lowers peak winds from **`136` to `112 km/h`**, removes all **20 severe wind swath squares**, shrinks funnel height from `2.9 km` to `1.8 km`, and speeds up dissipation **7.4×**. Over a full 6.5-hour daytime real-terrain cascade (`10:00 to 16:30 WIB`, `1 km → 333 m → 111 m LES`), converting East Bandung's built-up urban/industrial footprint back to flooded rice paddies cuts `1 km` dry roof heating (`HFX`) by **66%** (`303 → 102 W/m²`), raises evaporative cooling (`LH`) from `54` to `573 W/m²`, keeps the valley `3.9 °C` cooler at `15:00 WIB`, and inside the nested **`111 m` LES** slashes peak 10 m gusts by **`-54%`** (`75 → 35 km/h`), cuts strong clockwise vortex cells by **`-83%`** (`316 → 55`), and eliminates **100%** of extreme rotating-updraft cores (`4 → 0`).
 - **Perturbed Ensemble, Microphysics Audit & Observation-Guided `NW → SE` Reconstruction:** Across four inflow perturbations (`Warm+Moist`, `Cool+Dry`, `East`, `West`) plus a `Thompson (mp_physics = 8)` microphysics test, every free-running run still produces a `58 to 61 dBZ` East Bandung storm (`18.5 to 31.5 m/s` updrafts) while drifting westward under the `700 to 500 hPa` `SE → NW` steering confirmed independently in both **ERA5** and **NOAA GFS `0.25°`**. Restoring clear-sky pre-`15:30 WIB` valley warmth over PT. Kahatex (`23.6 → 27.1 °C`) and applying observed `NW → SE` flanking-line steering in an **Observation-Guided `111 m` WRF-LES** locks the mature clockwise vortex within **`0.88 km` of PT. Kahatex** (`0.0879 s⁻¹`, `37.8 m/s` updraft) and walks it **`NW → SE`** right alongside ITB's observed damage swath. A companion translating `25 m` CM1 core (`15 km/h` `NW → SE` with ground drag) sustains `124.8 km/h` gusts with a **`+30.7 km/h` northeast-flank asymmetry** (`124.8` vs. `94.2 km/h`) over the PT. Kahatex side of the track.
 
+- **Interactive 15-Second 3D Explorer & Visual Labs (`dashboard/`):**
+  - **15-Second 3D Atmospheric Cubes (`241` WRF frames across `15:06 to 16:06 WIB` + `97` CM1 `25 m` frames):** Smooth 60-fps interpolated clouds, rain curtains, valley-floor cold pool, draped BIG Kecamatan/Kabupaten borders, and a shared scenario-agnostic full-domain `CMAX` (`≥ 40 dBZ`) storm-core ground track (`core_xy`).
+  - **Section 1 & 3 Interactive Diagnostics:** 45° Skew-T Log-P pre-storm sounding (Southern-Hemisphere WMO wind barbs + 681 m valley-floor parcel toggle unlocking `3,022 J/kg` CAPE) and `WeatherNext 3 (0.1°)` multi-variable lead-time explorer (`00Z / 03Z / 06Z`).
+  - **Section 5 All-Scenario Track Map & 15 s Evolution Chart:** Zoomable (`1.0×` to `10.0×` + `Focus PT. Kahatex (3.5×)`), hover-to-isolate map plotting all four 111 m WRF full-domain `CMAX` tracks (dashed counterfactuals) and translucent valley-floor clockwise vortex footprints (`ζ ≤ −0.035 s⁻¹`) against ITB's observed swath, paired with a 241-frame 15-second valley evolution chart (`3 km` corridor spin, peak `111 m` wind, and storm updraft lift) with click-to-jump-3D.
+
 ### Scenario Provenance (Which Numbers Come From Which Run)
 * **Real-World Free-Running (`CTRL`, default headline):** Unassisted ERA5-forced WRF (`9 km → 37 m`) + stationary `25 m` CM1 core (`136 km/h`, `-15.2 hPa`, `6.9 km` track).
 * **Observation-Guided (`Obs-Guided · PT. Kahatex`):** `111 m` WRF with restored pre-`15:30 WIB` valley warmth + observed `NW → SE` steering (`0.88 km` to PT. Kahatex, `0.0879 s⁻¹`) paired with `25 m` CM1 translating `15 km/h` `NW → SE` (`125 km/h`, NE flank `+30.7 km/h`).
@@ -75,6 +80,7 @@ ai2les-rancaekek/
 │   ├── wps_bridge/                         # xarray -> WPS Intermediate, met_em/geo_em & PARDIG-LHN tools
 │   ├── diagnostics/                        # Tropical vortex indices (0-3 km CAPE, LCL, vorticity, UH)
 │   ├── export_dashboard_data.py            # Exports WRF/CM1 NetCDFs -> compact web JSON payloads
+│   ├── export_15s_cubes.py                 # Exports 241-frame 15 s WRF d05 cubes & 97-frame CM1 25 m cube
 │   └── export_admin_boundaries.py          # Clips BIG Indonesia Kecamatan/Kabupaten boundaries to 3D cube
 ├── environment.yml                         # Conda/Mamba Python analysis environment
 └── .env.example                            # Placeholder for optional API keys (never commit .env)
@@ -90,7 +96,7 @@ cd dashboard
 npm install
 npm run dev
 ```
-Open `http://127.0.0.1:3000/` to explore the 3D atmospheric cube (with dynamic North arrow and draped BIG Kecamatan/Kabupaten boundaries), 2D vertical cross-section slicer, forecast uncertainty fan, counterfactual lab, and institutional comparisons (BMKG, BRIN, IPB, ITB).
+Open `http://127.0.0.1:3000/` to explore the 15-second 3D atmospheric cube (with dynamic North arrow and draped BIG Kecamatan/Kabupaten boundaries), 45° Skew-T Log-P sounding, WeatherNext 3 lead-time charts, 2D vertical cross-section slicer, zoomable all-scenario CMAX track & vortex-footprint map, 241-frame 15-second valley evolution chart, counterfactual lab, and institutional comparisons (BMKG, BRIN, IPB, ITB).
 
 ### 2. Python Analysis Environment (WSL2 / Linux / Windows)
 ```bash
