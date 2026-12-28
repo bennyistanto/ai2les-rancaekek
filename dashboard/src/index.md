@@ -19,6 +19,8 @@ import {
   createForecastUncertaintyChart,
   createEra5SoundingChart,
   createWeatherNext3EnsembleChart,
+  createPublicScenarioTrackMap,
+  createPublicScenarioTimelineChart,
 } from "./components/d3Charts.js";
 
 const terrainData = await FileAttachment("data/basin_terrain.json").json();
@@ -474,6 +476,40 @@ document.querySelectorAll("#scenario-sync-bar .ss-pill").forEach(btn => {
         <strong>Full-day 111 m LES verdict:</strong> Carrying that cooler air all the way down to 111 m cuts peak 10 m gusts by <strong>−54%</strong> (75 → 35 km/h), slashes strong cyclonic vortex cells by <strong>−83%</strong> (316 → 55), and removes <strong>100%</strong> of extreme rotating-updraft cores (4 → 0), while leaving a weak mountain-slope vortex intact.
       </div>
     </div>
+  </div>
+
+  <div style="margin-top:1.5rem;">
+    <h3 style="margin:0 0 0.35rem;font-size:1.12rem;font-weight:700;color:#191918;">All-Scenario Storm-Core Tracks &amp; Valley Vortex Footprints (111 m WRF-LES vs. ITB Swath)</h3>
+    <p class="chap-lead" style="margin-bottom:0.8rem;">
+      Compare where every 111 m WRF experiment actually moved between <strong>15:20 and 16:00 WIB</strong> alongside the observed ITB ground damage corridor. Solid lines show full-domain storm-core trajectories (<code>CMAX ≥ 40 dBZ</code>); dashed lines mark counterfactual runs; translucent dots mark every simulated valley-floor clockwise vortex (<code>ζ ≤ −0.035 s⁻¹</code>, <code>h &lt; 800 m</code>).
+    </p>
+    <div class="blk">
+      <div>${createPublicScenarioTrackMap(terrainData, adminData, wrfCubeInput, (scen, tMin) => {
+        explorer.jumpToState({ mode: "wrf", scenario: scen, tMin, preset: "overview" });
+        const target = document.getElementById("sec-cube");
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      })}</div>
+      <div class="blk-side">
+        <h3>Two clear lessons on one map</h3>
+        <div class="reading-box">
+          <strong>1. Synoptic steering splits the runs:</strong> Free-running ERA5 (blue), Rice Paddies (olive dashed), and Flattened Volcanoes (purple dashed) all drift <strong>E/SE → W/NW</strong> under ERA5's 700 hPa SSE winds. Correcting steering in <strong>Obs-Guided</strong> (brown) brings the storm core parallel to ITB's <strong>NW → SE</strong> corridor with valley vortices clustering directly beside PT. Kahatex (<strong>0.62 km</strong>).
+        </div>
+        <div class="reading-box">
+          <strong>2. Counterfactuals break corridor spin:</strong> Removing East Bandung's built-up urban heat (Rice Paddies) or halving the volcanic rim (Flattened Volcanoes) prevents intense clockwise vortices from locking onto Rancaekek's industrial belt.
+        </div>
+        <div class="verdict-pill blue">
+          <strong>Interactive map:</strong> Hover any legend pill or track to isolate it, click <b>Focus PT. Kahatex (3.5×)</b> to inspect the industrial corridor up close, or click any simulated dot to jump the 3D Explorer directly to that minute.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-top:1.35rem;">
+    ${createPublicScenarioTimelineChart(wrfCubeInput, (scen, tMin) => {
+      explorer.jumpToState({ mode: "wrf", scenario: scen, tMin, preset: "overview" });
+      const target = document.getElementById("sec-cube");
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    })}
   </div>
 </section>
 

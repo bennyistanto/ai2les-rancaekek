@@ -1,4 +1,5 @@
 import * as d3 from "d3";
+import { computeWrfTrackPoints } from "./vortexCube3D.js";
 
 const INK = "#0b0b0b";
 const INK2 = "#52514e";
@@ -2329,5 +2330,673 @@ export function createWeatherNext3EnsembleChart(openAdv) {
 
   render();
   card.append(head, cycBar, chartHost, probe);
+  return card;
+}
+
+// ============================================================================
+// 13. PUBLIC ALL-SCENARIO STORM-CORE TRACK & VALLEY VORTEX FOOTPRINT MAP
+// ============================================================================
+function wibShortFromUtc(utcStr) {
+  if (!utcStr) return "";
+  const parts = utcStr.split(":");
+  const hh = (parseInt(parts[0], 10) + 7) % 24;
+  return `${String(hh).padStart(2, "0")}:${parts[1]}`;
+}
+
+function wibFullFromUtc(utcStr) {
+  if (!utcStr) return "";
+  const parts = utcStr.split(":");
+  const hh = (parseInt(parts[0], 10) + 7) % 24;
+  return `${String(hh).padStart(2, "0")}:${parts[1]}:${parts[2] || "00"}`;
+}
+
+async function loadPublicWrfCubes(wrfCubeInput) {
+  const cubes = { ctrl: wrfCubeInput.initial };
+  const keys = ["obs_guided", "nofactory", "flatcaldera"];
+  await Promise.all(keys.map(async (k) => {
+    const url = wrfCubeInput.urls?.[k];
+    if (!url) return;
+    const res = await fetch(url);
+    if (res.ok) cubes[k] = await res.json();
+  }));
+  return cubes;
+}
+
+export function createPublicScenarioTrackMap(terrainData, adminData, wrfCubeInput, onJump) {
+  const { x_min, x_max, y_min, y_max, hgt_ctrl, ny: tNy, nx: tNx } = terrainData;
+  const kahX = 3.66, kahY = -1.21;
+  const GOLD = "#ca8a04", TEAL = "#0f766e", PURP = "#7e22ce", OLIVE = "#65a30d";
+
+  const hAt = (x, y) => {
+    const hi = Math.max(0, Math.min(tNx - 1, Math.round(((x - x_min) / (x_max - x_min)) * (tNx - 1))));
+    const hj = Math.max(0, Math.min(tNy - 1, Math.round(((y - y_min) / (y_max - y_min)) * (tNy - 1))));
+    return hgt_ctrl[hj][hi];
+  };
+
+  const toTrack = (cube) => {
+    if (!cube?.frames?.length) return [];
+    const pts = computeWrfTrackPoints(cube.frames, 0.25);
+    const all = pts.map((p, i) => {
+      const f = cube.frames[i];
+      return {
+        idx: i,
+        tMin: p.tMin,
+        wib: wibShortFromUtc(f.t),
+        wibFull: wibFullFromUtc(f.t),
+        x: p.x,
+        y: p.y,
+        firstIdx: p.firstIdx,
+        lastIdx: p.lastIdx,
+        cyc: p.strength,
+        v10: (f.v10_max || 0) * 3.6,
+      };
+    });
+    const a = Math.max(56, all[0].firstIdx ?? 56);
+    const b = Math.min(216, all[0].lastIdx ?? 216, all.length - 1);
+    const out = [];
+    for (let i = a; i <= b; i += 20) out.push(all[i]);
+    if (out.length && out[out.length - 1].idx < b - 4) out.push(all[b]);
+    return out;
+  };
+
+  const extractVortexSwath = (cube, scenKey) => {
+    if (!cube?.frames?.length) return [];
+    const bins = new Map();
+    for (let i = 56; i < cube.frames.length; i++) {
+      const f = cube.frames[i];
+      for (const v of (f.vort || [])) {
+        if (v[3] <= -0.035 && hAt(v[0], v[1]) < 800) {
+          const gx = Math.round(v[0] / 0.35) * 0.35;
+          const gy = Math.round(v[1] / 0.35) * 0.35;
+          const k = `${gx.toFixed(2)},${gy.toFixed(2)}`;
+          const s = Math.abs(v[3]);
+          const cur = bins.get(k);
+          if (!cur || s > cur.cyc) {
+            bins.set(k, { x: v[0], y: v[1], cyc: s, idx: i, tMin: i * 0.25, wibFull: wibFullFromUtc(f.t), scen: scenKey });
+          }
+        }
+      }
+    }
+    return [...bins.values()];
+  };
+
+  const itbPts = (adminData.observed_itb_track?.points || []).map(p => ({ x: p.x, y: p.y, name: p.name }));
+
+  const layers = [
+    { id: "itb",       label: "Observed · ITB Ground Damage Swath (NW → SE)",       color: GOLD,  on: true,  kind: "obs" },
+    { id: "vort_swath",label: "Simulated Valley Vortex Swaths (ζ ≤ −0.035 s⁻¹)",    color: TEAL,  on: true,  kind: "swath" },
+    { id: "obs_guided",label: "WRF · Obs-Guided Storm Core (NW → SE)",              color: HOT,   on: true,  kind: "sim", scen: "obs_guided",  pts: [] },
+    { id: "ctrl",      label: "WRF · Free-Running ERA5 Storm Core (ESE → WNW)",     color: CYC,   on: true,  kind: "sim", scen: "ctrl",        pts: toTrack(wrfCubeInput.initial) },
+    { id: "nofactory", label: "What If · Rice Paddies Storm Core (SE → NW)",        color: OLIVE, on: true,  kind: "sim", scen: "nofactory",   pts: [], dashed: true },
+    { id: "flat",      label: "What If · Flattened Volcanoes Storm Core (SE → NW)", color: PURP,  on: false, kind: "sim", scen: "flatcaldera", pts: [], dashed: true },
+  ];
+
+  const vortexSwaths = {
+    ctrl: extractVortexSwath(wrfCubeInput.initial, "ctrl"),
+    obs_guided: [],
+    nofactory: [],
+    flatcaldera: [],
+  };
+
+  const wrap = document.createElement("div");
+  wrap.className = "ed-card";
+  wrap.style.padding = "1.05rem 1.2rem";
+
+  const togBar = document.createElement("div");
+  togBar.style.cssText = "display:flex;flex-wrap:wrap;gap:0.4rem 0.6rem;align-items:center;margin-bottom:0.75rem;padding-bottom:0.7rem;border-bottom:1px solid #dfded6;";
+  togBar.innerHTML = `<span style="font-size:0.74rem;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:${INK3};margin-right:0.2rem;">Show Tracks:</span>` +
+    layers.map(l => {
+      const swatch = l.dashed
+        ? `<svg width="18" height="10" style="flex:none;display:inline-block;"><line x1="0" y1="5" x2="18" y2="5" stroke="${l.color}" stroke-width="2.6" stroke-dasharray="4,2.5"/></svg>`
+        : (l.kind === "swath"
+          ? `<span style="width:10px;height:10px;border-radius:999px;background:${l.color};opacity:0.45;border:1.5px solid ${l.color};display:inline-block;flex:none;"></span>`
+          : `<span style="width:10px;height:10px;border-radius:999px;background:${l.color};display:inline-block;flex:none;"></span>`);
+      return `
+        <label class="tm-pill" data-lid="${l.id}" style="display:inline-flex;align-items:center;gap:0.32rem;font-size:0.77rem;font-weight:600;color:${INK};cursor:pointer;padding:0.2rem 0.52rem;border-radius:999px;border:1px solid #d5d4cb;background:#faf9f5;transition:border-color 0.14s,background 0.14s;">
+          <input type="checkbox" data-lid="${l.id}" ${l.on ? "checked" : ""} style="accent-color:${l.color};margin:0;" />
+          ${swatch}
+          <span>${l.label}</span>
+        </label>
+      `;
+    }).join("");
+
+  const zoomBar = document.createElement("div");
+  zoomBar.style.cssText = "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.45rem;margin-bottom:0.55rem;";
+  zoomBar.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;">
+      <button type="button" class="ss-pill" id="ptm-zin" style="padding:0.22rem 0.62rem;font-weight:700;">+ Zoom In</button>
+      <button type="button" class="ss-pill" id="ptm-zout" style="padding:0.22rem 0.62rem;font-weight:700;">− Zoom Out</button>
+      <button type="button" class="ss-pill" id="ptm-zkah" style="padding:0.22rem 0.65rem;font-weight:700;">Focus PT. Kahatex (3.5×)</button>
+      <button type="button" class="ss-pill" id="ptm-zrst" style="padding:0.22rem 0.62rem;">Reset</button>
+      <span id="ptm-zbadge" style="font-size:0.75rem;font-weight:700;color:${INK2};padding:0.16rem 0.48rem;border-radius:6px;background:#f4f3ed;border:1px solid #dfded6;">1.0×</span>
+    </div>
+    <span style="font-size:0.74rem;color:${INK3};">Scroll to zoom · Drag to pan · Hover any pill or track to isolate · Click a simulated node to jump 3D</span>
+  `;
+
+  const svgHost = document.createElement("div");
+  svgHost.style.position = "relative";
+
+  const tipBar = document.createElement("div");
+  tipBar.style.cssText = "margin-top:0.65rem;padding:0.52rem 0.78rem;border-radius:7px;background:#f4f3ed;border:1px solid #dfded6;font-size:0.8rem;color:#2b2a27;";
+  tipBar.innerHTML = `<span id="ptm-probe">Hover any timestamp node or vortex dot to inspect distance to PT. Kahatex and spin speed. Click a simulated node to jump the 3D Explorer directly to that scenario and minute.</span>`;
+
+  const tbl = document.createElement("div");
+  tbl.style.cssText = "margin-top:0.85rem;overflow-x:auto;";
+  tbl.innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:0.79rem;line-height:1.45;">
+      <thead>
+        <tr style="border-bottom:2px solid #d5d4cb;text-align:left;color:${INK2};font-size:0.72rem;text-transform:uppercase;letter-spacing:0.04em;">
+          <th style="padding:0.42rem 0.55rem;">Track / Experiment</th>
+          <th style="padding:0.42rem 0.55rem;">Direction (15:20–16:00)</th>
+          <th style="padding:0.42rem 0.55rem;">Closest to PT. Kahatex</th>
+          <th style="padding:0.42rem 0.55rem;">What Happens Physically</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr style="border-bottom:1px solid #eceae2;background:#fefce8;">
+          <td style="padding:0.42rem 0.55rem;font-weight:700;color:#854d0e;">Observed · ITB Ground Swath<br><span style="font-size:0.7rem;font-weight:600;color:${INK2};">Real field survey (no model)</span></td>
+          <td style="padding:0.42rem 0.55rem;font-weight:700;">NW → SE</td>
+          <td style="padding:0.42rem 0.55rem;font-weight:700;">0.00 km (Direct hit)</td>
+          <td style="padding:0.42rem 0.55rem;">4.8 km ground damage corridor from Desa Sayang across PT. Kahatex to Borma Rancaekek (15:34 to 16:00 WIB).</td>
+        </tr>
+        <tr style="border-bottom:1px solid #eceae2;">
+          <td style="padding:0.42rem 0.55rem;font-weight:700;color:${HOT};">WRF · Obs-Guided (111 m)<br><span style="font-size:0.7rem;font-weight:600;color:${INK2};">Guided by ITB steering &amp; clear morning</span></td>
+          <td style="padding:0.42rem 0.55rem;font-weight:700;">NW → SE (Parallel)</td>
+          <td style="padding:0.42rem 0.55rem;"><b>1.19 km</b> CMAX core<br><span style="color:${INK2};font-size:0.74rem;">(<b>0.62 km</b> valley vortex footprint)</span></td>
+          <td style="padding:0.42rem 0.55rem;">Carries the full-domain CMAX storm core cleanly southeast along ITB's Borma swath while valley vortices cluster directly beside PT. Kahatex (0.064 s⁻¹ corridor spin).</td>
+        </tr>
+        <tr style="border-bottom:1px solid #eceae2;">
+          <td style="padding:0.42rem 0.55rem;font-weight:700;color:${CYC};">WRF · Free-Running ERA5 (111 m)<br><span style="font-size:0.7rem;font-weight:600;color:${INK2};">Unassisted 25 km ERA5 baseline</span></td>
+          <td style="padding:0.42rem 0.55rem;font-weight:700;color:${CYC};">ESE → WNW (Opposite)</td>
+          <td style="padding:0.42rem 0.55rem;">5.5 km @ 15:40, then <b>9.2 km NW</b></td>
+          <td style="padding:0.42rem 0.55rem;">ERA5 &amp; GFS 700 hPa SSE winds steer both the storm core and valley vortex swath westward across Cileunyi toward Gedebage.</td>
+        </tr>
+        <tr style="border-bottom:1px solid #eceae2;">
+          <td style="padding:0.42rem 0.55rem;font-weight:700;color:#4d7c0f;">What If · Rice Paddies (Dashed)</td>
+          <td style="padding:0.42rem 0.55rem;">SE → NW (Weak)</td>
+          <td style="padding:0.42rem 0.55rem;">No strong corridor lock</td>
+          <td style="padding:0.42rem 0.55rem;">Replacing East Bandung's built-up heat with flooded rice paddies cuts 111 m gusts by <b>−54%</b> (34.9 km/h) and strong spin cells by <b>−83%</b>.</td>
+        </tr>
+        <tr>
+          <td style="padding:0.42rem 0.55rem;font-weight:700;color:${PURP};">What If · Flattened Volcanoes (Dashed)</td>
+          <td style="padding:0.42rem 0.55rem;">ESE → WNW (Displaced)</td>
+          <td style="padding:0.42rem 0.55rem;">5 to 10 km NW</td>
+          <td style="padding:0.42rem 0.55rem;">Halving Mt. Manglayang and surrounding ridges removes focused topographic convergence over the Rancaekek saddle.</td>
+        </tr>
+      </tbody>
+    </table>
+  `;
+
+  wrap.append(togBar, zoomBar, svgHost, tipBar, tbl);
+
+  let currentTransform = d3.zoomIdentity;
+  let activeSvg = null;
+  let activeZoom = null;
+  let activeWorld = null;
+
+  function setHoverFocus(lid) {
+    togBar.querySelectorAll(".tm-pill").forEach(el => {
+      const hit = lid && el.dataset.lid === lid;
+      el.style.borderColor = hit ? "#191918" : "#d5d4cb";
+      el.style.background = hit ? "#efede4" : "#faf9f5";
+    });
+    if (!activeWorld) return;
+    const allLayers = activeWorld.selectAll(".tm-layer");
+    if (!lid) {
+      allLayers.style("opacity", 1);
+      return;
+    }
+    allLayers.each(function () {
+      const g = d3.select(this);
+      const glid = g.attr("data-lid");
+      const gscen = g.attr("data-scen");
+      const match = glid === lid || (gscen && gscen === lid) || (lid === "vort_swath" && g.classed("tm-swath-g"));
+      g.style("opacity", match ? 1 : 0.16);
+      if (match && !g.classed("tm-swath-g")) g.raise();
+    });
+    activeWorld.selectAll(".tm-poi-layer").raise();
+  }
+
+  togBar.querySelectorAll(".tm-pill").forEach(pill => {
+    const lid = pill.dataset.lid;
+    pill.addEventListener("mouseenter", () => {
+      const obj = layers.find(x => x.id === lid);
+      if (obj && obj.on) setHoverFocus(lid);
+    });
+    pill.addEventListener("mouseleave", () => setHoverFocus(null));
+  });
+
+  function renderMap() {
+    svgHost.innerHTML = "";
+    const W = 820, H = 540, m = { t: 18, r: 18, b: 36, l: 48 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const xSc = d3.scaleLinear().domain([x_min, x_max]).range([m.l, W - m.r]);
+    const ySc = d3.scaleLinear().domain([y_min, y_max]).range([H - m.b, m.t]);
+
+    const svg = d3.create("svg").attr("viewBox", `0 0 ${W} ${H}`).style("width", "100%").style("display", "block").style("cursor", "grab").style("touch-action", "none");
+    const defs = svg.append("defs");
+    defs.append("clipPath").attr("id", "ptm-plot-clip")
+      .append("rect").attr("x", m.l).attr("y", m.t).attr("width", iw).attr("height", ih);
+    layers.forEach(l => {
+      defs.append("marker")
+        .attr("id", `parr-${l.id}`)
+        .attr("viewBox", "0 0 10 10").attr("refX", 7.5).attr("refY", 5)
+        .attr("markerWidth", 5.8).attr("markerHeight", 5.8).attr("orient", "auto")
+        .append("path").attr("d", "M 0 1.2 L 9 5 L 0 8.8 z").attr("fill", l.color);
+    });
+
+    svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", iw).attr("height", ih).attr("fill", "#f2f4ef").attr("stroke", "#c9c8be");
+    const clipWrap = svg.append("g").attr("clip-path", "url(#ptm-plot-clip)");
+    const world = clipWrap.append("g").attr("class", "tm-world");
+
+    const cw = iw / tNx, ch = ih / tNy;
+    for (let j = 0; j < tNy; j += 2) {
+      for (let i = 0; i < tNx; i += 2) {
+        const h = hgt_ctrl[j][i];
+        if (h > 760) {
+          const a = Math.min(0.36, (h - 760) / 3100);
+          world.append("rect")
+            .attr("x", m.l + (i / tNx) * iw)
+            .attr("y", m.t + ((tNy - 1 - j) / tNy) * ih - ch)
+            .attr("width", cw * 2.15).attr("height", ch * 2.15)
+            .attr("fill", h > 1150 ? `rgba(68,85,68,${a.toFixed(3)})` : `rgba(110,104,90,${(a * 0.85).toFixed(3)})`);
+        }
+      }
+    }
+
+    const kx = xSc(kahX), ky = ySc(kahY);
+    const pxPerKm = Math.abs(xSc(1) - xSc(0));
+    [1, 2, 5, 10].forEach(rKm => {
+      world.append("circle").attr("cx", kx).attr("cy", ky).attr("r", rKm * pxPerKm)
+        .attr("class", "tm-line").attr("data-sw", rKm === 1 ? 0.75 : 0.9)
+        .attr("fill", "none").attr("stroke", "#94a3b8").attr("stroke-dasharray", "3,3").attr("stroke-width", rKm === 1 ? 0.75 : 0.9).attr("opacity", rKm === 1 ? 0.45 : 0.55);
+      world.append("text").attr("x", kx + rKm * pxPerKm * 0.72).attr("y", ky - rKm * pxPerKm * 0.72 - 2)
+        .attr("class", "tm-lbl").attr("data-fs", 8.5)
+        .attr("font-size", 8.5).attr("fill", "#64748b").attr("font-weight", 600).text(`${rKm} km`);
+    });
+
+    const lineXY = d3.line().x(d => xSc(d[0])).y(d => ySc(d[1]));
+    for (const seg of (adminData.kec_lines || [])) {
+      world.append("path").datum(seg).attr("d", lineXY).attr("class", "tm-line").attr("data-sw", 0.7)
+        .attr("fill", "none").attr("stroke", "#94a3b8").attr("stroke-width", 0.7).attr("opacity", 0.45);
+    }
+    for (const seg of (adminData.kab_lines || [])) {
+      world.append("path").datum(seg).attr("d", lineXY).attr("class", "tm-line").attr("data-sw", 1.15)
+        .attr("fill", "none").attr("stroke", "#b45309").attr("stroke-width", 1.15).attr("stroke-dasharray", "5,3").attr("opacity", 0.55);
+    }
+
+    const activeSet = new Set(layers.filter(l => l.on).map(l => l.id));
+    const lineObj = d3.line().x(d => xSc(d.x)).y(d => ySc(d.y)).curve(d3.curveCatmullRom.alpha(0.5));
+    const probeEl = wrap.querySelector("#ptm-probe");
+
+    if (activeSet.has("itb") && itbPts.length >= 2) {
+      const gItb = world.append("g").attr("class", "tm-layer").attr("data-lid", "itb").style("transition", "opacity 0.14s")
+        .on("mouseenter", () => setHoverFocus("itb")).on("mouseleave", () => setHoverFocus(null));
+      gItb.append("path").datum(itbPts).attr("d", lineObj)
+        .attr("fill", "none").attr("stroke", "#facc15").attr("stroke-width", 14).attr("stroke-linecap", "round").attr("opacity", 0.38);
+      gItb.append("path").datum(itbPts).attr("d", lineObj).attr("class", "tm-line").attr("data-sw", 3.2)
+        .attr("fill", "none").attr("stroke", GOLD).attr("stroke-width", 3.2).attr("marker-end", "url(#parr-itb)");
+      gItb.append("text").attr("x", xSc(itbPts[0].x) - 2).attr("y", ySc(itbPts[0].y) + 17)
+        .attr("class", "tm-lbl").attr("data-fs", 9.0).attr("data-sw", 3.2)
+        .attr("text-anchor", "end").attr("font-size", 9.0).attr("font-weight", 750).attr("fill", "#854d0e")
+        .attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 3.2).text("ITB Start · Sayang (NW)");
+      const last = itbPts[itbPts.length - 1];
+      gItb.append("text").attr("x", xSc(last.x) + 4).attr("y", ySc(last.y) + 17)
+        .attr("class", "tm-lbl").attr("data-fs", 9.0).attr("data-sw", 3.2)
+        .attr("text-anchor", "middle").attr("font-size", 9.0).attr("font-weight", 750).attr("fill", "#854d0e")
+        .attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 3.2).text("ITB End · Borma (SE →)");
+    }
+
+    if (activeSet.has("vort_swath")) {
+      for (const l of layers.filter(x => x.kind === "sim" && activeSet.has(x.id))) {
+        const swPts = vortexSwaths[l.scen] || [];
+        const gSw = world.append("g").attr("class", "tm-layer tm-swath-g").attr("data-lid", "vort_swath").attr("data-scen", l.id).style("transition", "opacity 0.14s");
+        for (const p of swPts) {
+          const dKah = Math.hypot(p.x - kahX, p.y - kahY);
+          const baseR = Math.min(7.5, 3.8 + (p.cyc - 0.035) * 95);
+          gSw.append("circle").attr("class", "tm-dot").attr("data-r", baseR).attr("data-sw", 0.6)
+            .attr("cx", xSc(p.x)).attr("cy", ySc(p.y)).attr("r", baseR)
+            .attr("fill", l.color).attr("fill-opacity", 0.24)
+            .attr("stroke", l.color).attr("stroke-opacity", 0.45).attr("stroke-width", 0.6)
+            .style("cursor", "pointer")
+            .on("mouseenter", () => {
+              setHoverFocus(l.id);
+              probeEl.innerHTML = `<b style="color:${l.color};">${l.label} · Valley Vortex Footprint</b> · <b>${p.wibFull} WIB</b> · Clockwise Spin: <b>${p.cyc.toFixed(3)} s⁻¹</b> · Distance to PT. Kahatex: <b>${dKah.toFixed(2)} km</b> <span style="color:${INK3};">(Click to jump 3D)</span>`;
+            })
+            .on("mouseleave", () => setHoverFocus(null))
+            .on("click", (ev) => { ev.stopPropagation(); if (onJump) onJump(l.scen, p.tMin); });
+        }
+      }
+    }
+
+    const simLabelOffsets = {
+      obs_guided: { s: [8, -9],  e: [8, -9]  },
+      ctrl:       { s: [8, -8],  e: [-8, 12] },
+      nofactory:  { s: [8, 12],  e: [-8, -9] },
+      flat:       { s: [8, 12],  e: [-8, -11]},
+    };
+    for (const l of layers.filter(x => x.kind === "sim" && activeSet.has(x.id))) {
+      const pts = l.pts;
+      if (!pts || pts.length < 2) continue;
+      const gSim = world.append("g").attr("class", "tm-layer").attr("data-lid", l.id).style("transition", "opacity 0.14s")
+        .on("mouseenter", () => setHoverFocus(l.id))
+        .on("mouseleave", () => setHoverFocus(null));
+      gSim.append("path").datum(pts).attr("d", lineObj).attr("class", "tm-line").attr("data-sw", 4.8)
+        .attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", 4.8).attr("opacity", 0.72);
+      const mainPath = gSim.append("path").datum(pts).attr("d", lineObj).attr("class", "tm-line").attr("data-sw", 2.7)
+        .attr("fill", "none").attr("stroke", l.color).attr("stroke-width", 2.7)
+        .attr("marker-mid", `url(#parr-${l.id})`).attr("marker-end", `url(#parr-${l.id})`);
+      if (l.dashed) mainPath.attr("data-dash", "7,4").attr("stroke-dasharray", "7,4");
+
+      const off = simLabelOffsets[l.id] || { s: [-8, 11], e: [8, 11] };
+      pts.forEach((p, idx) => {
+        const dKah = Math.hypot(p.x - kahX, p.y - kahY);
+        const isKey = idx === 0 || idx === Math.floor(pts.length / 2) || idx === pts.length - 1;
+        const baseR = isKey ? 4.8 : 3.4;
+        gSim.append("circle").attr("class", "tm-dot").attr("data-r", baseR).attr("data-sw", l.dashed ? 1.8 : 1.3)
+          .attr("cx", xSc(p.x)).attr("cy", ySc(p.y)).attr("r", baseR)
+          .attr("fill", l.dashed ? "#ffffff" : l.color)
+          .attr("stroke", l.dashed ? l.color : "#ffffff")
+          .attr("stroke-width", l.dashed ? 1.8 : 1.3)
+          .style("cursor", "pointer")
+          .on("mouseenter", () => {
+            setHoverFocus(l.id);
+            probeEl.innerHTML = `<b style="color:${l.color};">${l.label}</b> · <b>${p.wibFull} WIB</b> · Distance to PT. Kahatex: <b>${dKah.toFixed(2)} km</b> · Basin Max Spin: <b>${p.cyc.toFixed(3)} s⁻¹</b> · Peak Gust: <b>${p.v10.toFixed(1)} km/h</b> <span style="color:${INK3};">(Click to jump 3D Explorer)</span>`;
+          })
+          .on("click", (ev) => { ev.stopPropagation(); if (onJump) onJump(l.scen, p.tMin); });
+
+        if (idx === 0 || idx === pts.length - 1) {
+          const [dxLbl, dyLbl] = idx === 0 ? off.s : off.e;
+          gSim.append("text").attr("class", "tm-lbl").attr("data-fs", 8.6).attr("data-sw", 2.4)
+            .attr("x", xSc(p.x) + dxLbl).attr("y", ySc(p.y) + dyLbl)
+            .attr("text-anchor", dxLbl < 0 ? "end" : "start")
+            .attr("font-size", 8.6).attr("font-weight", 700).attr("fill", l.color)
+            .attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 2.4)
+            .text(p.wib);
+        }
+      });
+    }
+
+    const gPois = world.append("g").attr("class", "tm-poi-layer");
+    for (const poi of (adminData.pois || [])) {
+      const px = xSc(poi.x), py = ySc(poi.y);
+      if (poi.kind === "factory") {
+        gPois.append("circle").attr("class", "tm-dot").attr("data-r", 6.8).attr("data-sw", 1.8)
+          .attr("cx", px).attr("cy", py).attr("r", 6.8).attr("fill", "#22d3ee").attr("stroke", "#111").attr("stroke-width", 1.8);
+        gPois.append("text").attr("class", "tm-lbl").attr("data-fs", 10.2).attr("data-sw", 3.2)
+          .attr("x", px + 9).attr("y", py + 4).attr("font-size", 10.2).attr("font-weight", 800).attr("fill", "#111")
+          .attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 3.2).text("★ PT. Kahatex");
+      } else if (poi.kind === "peak") {
+        gPois.append("text").attr("class", "tm-lbl").attr("data-fs", 9.2).attr("data-sw", 2.5)
+          .attr("x", px).attr("y", py).attr("text-anchor", "middle").attr("font-size", 9.2).attr("font-weight", 700).attr("fill", "#334155")
+          .attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 2.5).text(`▲ ${poi.name}`);
+      } else {
+        gPois.append("circle").attr("class", "tm-dot").attr("data-r", 3.0).attr("data-sw", 1.0)
+          .attr("cx", px).attr("cy", py).attr("r", 3).attr("fill", "#475569").attr("stroke", "#fff").attr("stroke-width", 1);
+        gPois.append("text").attr("class", "tm-lbl").attr("data-fs", 8.4).attr("data-sw", 2.2)
+          .attr("x", px + 5).attr("y", py + 3).attr("font-size", 8.4).attr("font-weight", 600).attr("fill", "#475569")
+          .attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 2.2).text(poi.name);
+      }
+    }
+
+    svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", iw).attr("height", ih).attr("fill", "none").attr("stroke", "#c9c8be").attr("pointer-events", "none");
+    const xAxisFn = (sc) => d3.axisBottom(sc).ticks(7).tickFormat(d => `${d > 0 ? "+" : ""}${Number(d.toFixed(1))} km`);
+    const yAxisFn = (sc) => d3.axisLeft(sc).ticks(6).tickFormat(d => `${d > 0 ? "+" : ""}${Number(d.toFixed(1))} km`);
+    const gx = svg.append("g").attr("transform", `translate(0,${H - m.b})`).call(xAxisFn(xSc));
+    const gy = svg.append("g").attr("transform", `translate(${m.l},0)`).call(yAxisFn(ySc));
+    gx.selectAll("text").attr("font-size", 9.2);
+    gy.selectAll("text").attr("font-size", 9.2);
+    svg.append("text").attr("x", m.l + iw / 2).attr("y", H - 5).attr("text-anchor", "middle").attr("font-size", 9.2).attr("fill", INK2).text("East to West Distance Across East Bandung Basin (km)");
+    svg.append("text").attr("x", 13).attr("y", m.t + ih / 2).attr("transform", `rotate(-90 13 ${m.t + ih / 2})`).attr("text-anchor", "middle").attr("font-size", 9.2).attr("fill", INK2).text("South to North Distance (km)");
+
+    const zBadge = zoomBar.querySelector("#ptm-zbadge");
+    function applyZoomTransform(t) {
+      currentTransform = t;
+      world.attr("transform", t);
+      const k = t.k;
+      const kTxt = Math.pow(k, 0.80);
+      const kGeo = Math.pow(k, 0.68);
+      world.selectAll(".tm-lbl").each(function () {
+        const el = d3.select(this);
+        const fs = +el.attr("data-fs") || 8.8;
+        const sw = +el.attr("data-sw") || 0;
+        el.attr("font-size", fs / kTxt);
+        if (sw) el.attr("stroke-width", sw / kTxt);
+      });
+      world.selectAll(".tm-dot").each(function () {
+        const el = d3.select(this);
+        const r = +el.attr("data-r") || 4;
+        const sw = +el.attr("data-sw") || 1.2;
+        el.attr("r", r / kGeo).attr("stroke-width", sw / kGeo);
+      });
+      world.selectAll(".tm-line").each(function () {
+        const el = d3.select(this);
+        const sw = +el.attr("data-sw") || 2;
+        el.attr("stroke-width", sw / kGeo);
+        const dash = el.attr("data-dash");
+        if (dash) {
+          const parts = dash.split(",").map(v => (+v / kGeo).toFixed(2));
+          el.attr("stroke-dasharray", parts.join(","));
+        }
+      });
+      gx.call(xAxisFn(t.rescaleX(xSc))).selectAll("text").attr("font-size", 9.2);
+      gy.call(yAxisFn(t.rescaleY(ySc))).selectAll("text").attr("font-size", 9.2);
+      if (zBadge) zBadge.textContent = `${k.toFixed(1)}×`;
+    }
+
+    const zoom = d3.zoom()
+      .scaleExtent([1, 10])
+      .translateExtent([[m.l, m.t], [W - m.r, H - m.b]])
+      .extent([[m.l, m.t], [W - m.r, H - m.b]])
+      .on("start", () => svg.style("cursor", "grabbing"))
+      .on("end", () => svg.style("cursor", "grab"))
+      .on("zoom", (ev) => applyZoomTransform(ev.transform));
+
+    svg.call(zoom);
+    if (currentTransform && currentTransform.k !== 1) svg.call(zoom.transform, currentTransform);
+    else applyZoomTransform(d3.zoomIdentity);
+
+    svg.on("mousemove", (ev) => {
+      if (ev.target && (ev.target.tagName === "circle" || ev.target.tagName === "rect")) return;
+      const [mx, my] = d3.pointer(ev, svg.node());
+      if (mx < m.l || mx > W - m.r || my < m.t || my > H - m.b) return;
+      const rxSc = currentTransform.rescaleX(xSc);
+      const rySc = currentTransform.rescaleY(ySc);
+      const xKm = rxSc.invert(mx), yKm = rySc.invert(my);
+      const dKah = Math.hypot(xKm - kahX, yKm - kahY);
+      probeEl.innerHTML = `Map cursor: <b>${xKm >= 0 ? "+" : ""}${xKm.toFixed(2)} km E</b>, <b>${yKm >= 0 ? "+" : ""}${yKm.toFixed(2)} km N</b> · Distance from PT. Kahatex: <b>${dKah.toFixed(2)} km</b> <span style="color:${INK3};">(Hover any dot for timestamp &amp; spin; click to jump 3D)</span>`;
+    });
+
+    activeSvg = svg;
+    activeZoom = zoom;
+    activeWorld = world;
+    svgHost.appendChild(svg.node());
+  }
+
+  zoomBar.querySelector("#ptm-zin").onclick = () => { if (activeSvg && activeZoom) activeSvg.transition().duration(220).call(activeZoom.scaleBy, 1.6); };
+  zoomBar.querySelector("#ptm-zout").onclick = () => { if (activeSvg && activeZoom) activeSvg.transition().duration(220).call(activeZoom.scaleBy, 1 / 1.6); };
+  zoomBar.querySelector("#ptm-zkah").onclick = () => {
+    if (!activeSvg || !activeZoom) return;
+    const W = 820, H = 540, m = { t: 18, r: 18, b: 36, l: 48 };
+    const xSc = d3.scaleLinear().domain([x_min, x_max]).range([m.l, W - m.r]);
+    const ySc = d3.scaleLinear().domain([y_min, y_max]).range([H - m.b, m.t]);
+    const k = 3.5;
+    const cx = m.l + (W - m.l - m.r) * 0.54;
+    const cy = m.t + (H - m.t - m.b) * 0.56;
+    const t = d3.zoomIdentity.translate(cx - k * xSc(kahX - 0.5), cy - k * ySc(kahY + 0.5)).scale(k);
+    activeSvg.transition().duration(320).call(activeZoom.transform, t);
+  };
+  zoomBar.querySelector("#ptm-zrst").onclick = () => { if (activeSvg && activeZoom) activeSvg.transition().duration(260).call(activeZoom.transform, d3.zoomIdentity); };
+
+  togBar.querySelectorAll("input[type=checkbox]").forEach(cb => {
+    cb.onchange = () => {
+      const l = layers.find(x => x.id === cb.dataset.lid);
+      if (l) l.on = cb.checked;
+      renderMap();
+    };
+  });
+
+  renderMap();
+  loadPublicWrfCubes(wrfCubeInput).then(cubes => {
+    layers.forEach(l => {
+      if (l.kind === "sim" && cubes[l.scen]) {
+        l.pts = toTrack(cubes[l.scen]);
+        vortexSwaths[l.scen] = extractVortexSwath(cubes[l.scen], l.scen);
+      }
+    });
+    renderMap();
+  });
+
+  return wrap;
+}
+
+// ============================================================================
+// 14. PUBLIC 15-SECOND MULTI-SCENARIO VALLEY EVOLUTION CHART (241 FRAMES)
+// ============================================================================
+export function createPublicScenarioTimelineChart(wrfCubeInput, onJump) {
+  const kahX = 3.66, kahY = -1.21;
+  const PURP = "#7e22ce", OLIVE = "#65a30d";
+  const scens = [
+    { key: "obs_guided",  label: "WRF · Obs-Guided",             color: HOT,   dashed: false },
+    { key: "ctrl",        label: "WRF · Free-Running ERA5",      color: CYC,   dashed: false },
+    { key: "nofactory",   label: "What If · Rice Paddies",       color: OLIVE, dashed: true  },
+    { key: "flatcaldera", label: "What If · Flattened Volcanoes",color: PURP,  dashed: true  },
+  ];
+
+  const extractSeries = (cube) => (cube?.frames || []).map((f, i) => {
+    let corrSpin = 0;
+    for (const v of (f.vort || [])) {
+      if (v[3] < 0 && Math.hypot(v[0] - kahX, v[1] - kahY) <= 3.0) {
+        corrSpin = Math.max(corrSpin, -v[3]);
+      }
+    }
+    return {
+      idx: i,
+      tMin: i * 0.25,
+      wib: wibFullFromUtc(f.t),
+      corrSpin,
+      v10: (f.v10_max || 0) * 3.6,
+      wMax: f.max_w || 0,
+    };
+  });
+
+  const seriesMap = { ctrl: extractSeries(wrfCubeInput.initial) };
+
+  const metrics = {
+    corrSpin: { label: "PT. Kahatex 3 km Spin (|ζ|)", unit: "s⁻¹",  fmt: v => v.toFixed(3), yMax: 0.075 },
+    v10:      { label: "Peak 111 m Surface Wind",     unit: "km/h", fmt: v => v.toFixed(1), yMax: 85 },
+    wMax:     { label: "Peak Storm Updraft Lift",     unit: "m/s",  fmt: v => v.toFixed(1), yMax: 44 },
+  };
+  let activeMetric = "corrSpin";
+
+  const card = document.createElement("div");
+  card.className = "ed-card";
+  card.style.padding = "1.05rem 1.2rem";
+
+  const head = document.createElement("div");
+  head.style.cssText = "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.65rem;";
+  head.innerHTML = `
+    <div>
+      <strong style="font-size:0.95rem;color:${INK};">15-Second Multi-Scenario Valley Evolution (241 Frames · 15:06 to 16:06 WIB)</strong>
+      <div style="font-size:0.77rem;color:${INK2};margin-top:0.12rem;">Compare all four 111 m WRF experiments every 15 seconds across the full hour. Click anywhere to jump the 3D Explorer.</div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:0.35rem;" id="pst-btns">
+      ${Object.entries(metrics).map(([k, m], i) => `<button type="button" class="ss-pill" data-m="${k}" aria-pressed="${i === 0 ? "true" : "false"}">${m.label}</button>`).join("")}
+    </div>
+  `;
+
+  const host = document.createElement("div");
+  const probe = document.createElement("div");
+  probe.style.cssText = "margin-top:0.55rem;padding:0.48rem 0.75rem;border-radius:7px;background:#f4f3ed;border:1px solid #dfded6;font-size:0.8rem;color:#2b2a27;";
+  probe.innerHTML = "Hover across the 15-second timeline to compare all four scenarios side by side, or click to jump the 3D Explorer.";
+
+  card.append(head, host, probe);
+
+  function render() {
+    host.innerHTML = "";
+    const cfg = metrics[activeMetric];
+    const W = 780, H = 265, m = { t: 28, r: 18, b: 32, l: 54 };
+    const xSc = d3.scaleLinear().domain([0, 60]).range([m.l, W - m.r]);
+    const ySc = d3.scaleLinear().domain([0, cfg.yMax]).range([H - m.b, m.t]);
+
+    const svg = d3.create("svg").attr("viewBox", `0 0 ${W} ${H}`).style("width", "100%").style("display", "block");
+
+    // Observed touchdown window (15:34 to 16:00 WIB -> tMin 28 to 54)
+    svg.append("rect")
+      .attr("x", xSc(28)).attr("y", m.t).attr("width", xSc(54) - xSc(28)).attr("height", H - m.t - m.b)
+      .attr("fill", "#fef9c3").attr("opacity", 0.55);
+    svg.append("text").attr("x", (xSc(28) + xSc(54)) / 2).attr("y", m.t + 12)
+      .attr("text-anchor", "middle").attr("font-size", 8.5).attr("font-weight", 700).attr("fill", "#854d0e")
+      .text("Observed Touchdown Window (15:34 to 16:00 WIB)");
+
+    ySc.ticks(5).forEach(v => {
+      svg.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", ySc(v)).attr("y2", ySc(v))
+        .attr("stroke", RULE).attr("stroke-dasharray", "2,3");
+    });
+
+    const line = d3.line().x(d => xSc(d.tMin)).y(d => ySc(Math.min(cfg.yMax, d[activeMetric]))).curve(d3.curveMonotoneX);
+    scens.forEach((s, i) => {
+      const data = seriesMap[s.key];
+      if (data?.length) {
+        svg.append("path").datum(data).attr("d", line)
+          .attr("fill", "none").attr("stroke", s.color).attr("stroke-width", s.dashed ? 1.8 : 2.3)
+          .attr("stroke-dasharray", s.dashed ? "5,3" : null).attr("opacity", s.dashed ? 0.85 : 0.95);
+      }
+      const lx = m.l + i * 178;
+      svg.append("line").attr("x1", lx).attr("x2", lx + 16).attr("y1", 11).attr("y2", 11)
+        .attr("stroke", s.color).attr("stroke-width", 2.4).attr("stroke-dasharray", s.dashed ? "4,2" : null);
+      svg.append("text").attr("x", lx + 20).attr("y", 14).attr("font-size", 8.6).attr("font-weight", 650).attr("fill", s.color).text(s.label);
+    });
+
+    svg.append("g").attr("transform", `translate(0,${H - m.b})`)
+      .call(d3.axisBottom(xSc).tickValues([0, 14, 24, 34, 44, 54, 60]).tickFormat(t => {
+        const tot = 15 * 60 + 6 + t;
+        return `${String(Math.floor(tot / 60)).padStart(2, "0")}:${String(tot % 60).padStart(2, "0")}`;
+      })).selectAll("text").attr("font-size", 9.0);
+    svg.append("g").attr("transform", `translate(${m.l},0)`)
+      .call(d3.axisLeft(ySc).ticks(5)).selectAll("text").attr("font-size", 9.0);
+    svg.append("text").attr("x", 14).attr("y", m.t + (H - m.t - m.b) / 2).attr("transform", `rotate(-90 14 ${m.t + (H - m.t - m.b) / 2})`)
+      .attr("text-anchor", "middle").attr("font-size", 9.0).attr("fill", INK2).text(`${cfg.label} (${cfg.unit})`);
+
+    const xh = svg.append("line").attr("y1", m.t).attr("y2", H - m.b).attr("stroke", INK).attr("stroke-dasharray", "3,2").style("display", "none");
+    svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", W - m.l - m.r).attr("height", H - m.t - m.b)
+      .attr("fill", "transparent").style("cursor", "pointer")
+      .on("mousemove", (ev) => {
+        const [px] = d3.pointer(ev);
+        const tMin = Math.max(0, Math.min(60, xSc.invert(px)));
+        const idx = Math.round(tMin / 0.25);
+        xh.style("display", null).attr("x1", xSc(idx * 0.25)).attr("x2", xSc(idx * 0.25));
+        const parts = scens.map(s => {
+          const row = seriesMap[s.key]?.[idx];
+          if (!row) return null;
+          return `<b style="color:${s.color};">${s.label.replace("WRF · ", "").replace("What If · ", "")}: ${cfg.fmt(row[activeMetric])} ${cfg.unit}</b>`;
+        }).filter(Boolean);
+        const wib = seriesMap.ctrl?.[idx]?.wib || "";
+        probe.innerHTML = `<strong>${wib} WIB:</strong> ${parts.join(" · ")} <span style="color:${INK3};">(Click to jump 3D)</span>`;
+      })
+      .on("mouseleave", () => xh.style("display", "none"))
+      .on("click", (ev) => {
+        const [px] = d3.pointer(ev);
+        const tMin = Math.max(0, Math.min(60, xSc.invert(px)));
+        if (onJump) onJump("obs_guided", tMin);
+      });
+
+    host.appendChild(svg.node());
+  }
+
+  head.querySelectorAll("#pst-btns button").forEach(btn => {
+    btn.onclick = () => {
+      activeMetric = btn.dataset.m;
+      head.querySelectorAll("#pst-btns button").forEach(b => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+      render();
+    };
+  });
+
+  render();
+  loadPublicWrfCubes(wrfCubeInput).then(cubes => {
+    scens.forEach(s => { if (cubes[s.key]) seriesMap[s.key] = extractSeries(cubes[s.key]); });
+    render();
+  });
+
   return card;
 }

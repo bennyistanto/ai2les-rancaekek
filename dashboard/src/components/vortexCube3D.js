@@ -85,84 +85,94 @@ function sampleGrid(grid, uNorm, vNorm) {
   return a * (1 - fy) + b * fy;
 }
 
-// Shared storm-following Lagrangian vortex tracker (single source of truth for 3D Explorer & 2D track maps)
-export function computeWrfTrackPoints(frames, isGuided, wrfDtMin = 0.25, cfg = null) {
+// Shared, 100% scenario-agnostic, full-hour continuous 3D storm-core tracker.
+// Reads true full-domain 2D WRF composite reflectivity CMAX (>= 40 dBZ) centroids (`core_xy`) when present
+// (free of 40-particle rendering truncation), falling back to `rain_3d` only if absent. Single source of truth for 3D & 2D.
+export function computeWrfTrackPoints(frames, wrfDtMin = 0.25) {
   const n = frames.length;
   if (!n) return [];
-  const scaleStep = wrfDtMin / 2.0; // 0.125 at 15 s, 1.0 at 2 min
-  const minToIdx = (m) => Math.max(0, Math.min(n - 1, Math.round(m / wrfDtMin)));
 
-  const iStart = minToIdx(cfg?.iStartMin ?? (isGuided ? 36 : 30));
-  const iEnd   = minToIdx(cfg?.iEndMin   ?? (isGuided ? 46 : 50));
-  let pIdx     = minToIdx(cfg?.pDefMin   ?? (isGuided ? 42 : 38));
-  const ax     = cfg?.anchorX ?? 2.8;
-  const ay     = cfg?.anchorY ?? -0.6;
-  const ar     = cfg?.anchorR ?? 2.6;
-  const useCorridor = isGuided || cfg?.anchorX != null;
+  const hasCoreXY = frames.some(f => Array.isArray(f.core_xy) && f.core_xy.length === 2);
+  let pts = new Array(n).fill(null);
 
-  let bestS = -1;
-  for (let i = iStart; i <= iEnd; i++) {
-    const f = frames[i];
-    const s = useCorridor
-      ? Math.max(0, ...(f.vort || []).filter(v => v[3] < -0.025 && Math.hypot(v[0] - ax, v[1] - ay) <= ar).map(v => -v[3]))
-      : (f.max_cyc || 0);
-    if (s > bestS) { bestS = s; pIdx = i; }
-  }
-
-  const findNear = (f, cx, cy, maxR) => {
-    const cyc = (f.vort || [])
-      .filter(v => v[3] < -0.025 && (cx === null || Math.hypot(v[0] - cx, v[1] - cy) <= maxR))
-      .sort((a, b) => a[3] - b[3]);
-    if (!cyc.length) return null;
-    const top = cyc[0];
-    const cl = cyc.filter(v => Math.hypot(v[0] - top[0], v[1] - top[1]) <= 1.8).slice(0, 16);
-    let sx = 0, sy = 0, sw = 0;
-    for (const v of cl) { const w = v[3] * v[3]; sx += v[0] * w; sy += v[1] * w; sw += w; }
-    return { x: sx / sw, y: sy / sw, strength: Math.abs(top[3]) };
-  };
-
-  const raw = new Array(n);
-  raw[pIdx] = useCorridor
-    ? (findNear(frames[pIdx], ax, ay, cfg?.anchorR ?? 2.4) || { x: ax, y: ay, strength: 0.064 })
-    : (findNear(frames[pIdx], -6.0, 2.2, 5.5) || findNear(frames[pIdx], null, null, 99) || { x: -6.0, y: 2.2, strength: 0.05 });
-
-  const stepR = cfg?.stepR ?? (isGuided ? Math.max(0.55, 1.5 * Math.sqrt(scaleStep)) : Math.max(0.95, 3.2 * Math.sqrt(scaleStep)));
-  const dxDrift = (cfg?.dxDrift ?? (isGuided ? 0.22 : -0.38)) * scaleStep;
-  const dyDrift = (cfg?.dyDrift ?? (isGuided ? -0.13 : 0.13)) * scaleStep;
-  const enforceMono = cfg?.monotonic !== undefined ? cfg.monotonic : isGuided;
-  const backTol = cfg?.backTol ?? Math.max(0.15, 0.35 * Math.sqrt(scaleStep));
-
-  for (let i = pIdx - 1; i >= 0; i--) {
-    const prev = raw[i + 1];
-    const hit = findNear(frames[i], prev.x, prev.y, stepR);
-    const ok = hit && (!enforceMono || (hit.x <= prev.x + backTol && hit.y >= prev.y - backTol));
-    raw[i] = ok ? hit : { x: prev.x - dxDrift, y: prev.y - dyDrift, strength: Math.max(0.015, frames[i].max_cyc || 0) };
-  }
-  for (let i = pIdx + 1; i < n; i++) {
-    const prev = raw[i - 1];
-    const hit = findNear(frames[i], prev.x, prev.y, stepR);
-    const ok = hit && (!enforceMono || (hit.x >= prev.x - backTol && hit.y <= prev.y + backTol));
-    raw[i] = ok ? hit : { x: prev.x + dxDrift, y: prev.y + dyDrift, strength: Math.max(0.015, frames[i].max_cyc || 0) };
-  }
-
-  // Physical-time Gaussian smoothing (~1.5 min kernel -> 24 passes at 15 s, 3 passes at 2 min)
-  const smoothPasses = Math.max(3, Math.round(3 / scaleStep));
-  let xs = raw.map(p => p.x), ys = raw.map(p => p.y);
-  for (let pass = 0; pass < smoothPasses; pass++) {
-    const nxs = [...xs], nys = [...ys];
-    for (let i = 1; i < xs.length - 1; i++) {
-      nxs[i] = 0.25 * xs[i - 1] + 0.5 * xs[i] + 0.25 * xs[i + 1];
-      nys[i] = 0.25 * ys[i - 1] + 0.5 * ys[i] + 0.25 * ys[i + 1];
+  if (hasCoreXY) {
+    for (let i = 0; i < n; i++) {
+      const c = frames[i].core_xy;
+      if (Array.isArray(c) && c.length === 2 && Number.isFinite(c[0]) && Number.isFinite(c[1])) {
+        pts[i] = { x: c[0], y: c[1], strength: Math.max(0.015, frames[i].max_cyc || 0) };
+      }
     }
-    xs = nxs; ys = nys;
+  } else {
+    const minToIdx = (m) => Math.max(0, Math.min(n - 1, Math.round(m / wrfDtMin)));
+    const cellCentroid = (f, cx, cy, maxR) => {
+      const r = (f.rain_3d || []).filter(p => p[3] >= 1.2 && (cx === null || Math.hypot(p[0] - cx, p[1] - cy) <= maxR));
+      if (!r.length) return null;
+      const sorted = [...r].sort((a, b) => b[3] - a[3]);
+      const top = sorted[0];
+      const cl = sorted.filter(p => Math.hypot(p[0] - top[0], p[1] - top[1]) <= 4.5);
+      let sx = 0, sy = 0, sw = 0, mass = 0;
+      for (const p of cl) { const w = p[3] * p[3]; sx += p[0] * w; sy += p[1] * w; sw += w; mass += p[3]; }
+      return { x: sx / sw, y: sy / sw, mass, strength: Math.max(0.02, f.max_cyc || 0) };
+    };
+    const iStart = minToIdx(19), iEnd = minToIdx(44);
+    let pIdx = minToIdx(28), bestM = -1;
+    for (let i = iStart; i <= iEnd; i++) {
+      const c = cellCentroid(frames[i], null, null, 99);
+      if (c && c.mass > bestM) { bestM = c.mass; pIdx = i; }
+    }
+    pts[pIdx] = cellCentroid(frames[pIdx], null, null, 99) || { x: 0, y: 0, mass: 0, strength: frames[pIdx]?.max_cyc || 0.02 };
+    const stepR = 2.5 * Math.sqrt(wrfDtMin / 0.25);
+    let last = pts[pIdx];
+    for (let i = pIdx - 1; i >= 0; i--) { const h = cellCentroid(frames[i], last.x, last.y, stepR); if (h) { pts[i] = h; last = h; } }
+    last = pts[pIdx];
+    for (let i = pIdx + 1; i < n; i++) { const h = cellCentroid(frames[i], last.x, last.y, stepR); if (h) { pts[i] = h; last = h; } }
   }
 
-  return raw.map((p, i) => ({
+  const validIdx = [];
+  for (let i = 0; i < n; i++) if (pts[i]) validIdx.push(i);
+  const firstIdx = validIdx[0] ?? 0;
+  const lastIdx = validIdx[validIdx.length - 1] ?? (n - 1);
+
+  const xs = new Array(n), ys = new Array(n);
+  for (let i = 0; i < n; i++) {
+    if (pts[i]) {
+      xs[i] = pts[i].x; ys[i] = pts[i].y;
+    } else if (i < firstIdx) {
+      xs[i] = pts[firstIdx].x; ys[i] = pts[firstIdx].y;
+    } else if (i > lastIdx) {
+      xs[i] = pts[lastIdx].x; ys[i] = pts[lastIdx].y;
+    } else {
+      let a = firstIdx, b = lastIdx;
+      for (const k of validIdx) { if (k < i) a = k; else { b = k; break; } }
+      const t = (i - a) / (b - a);
+      xs[i] = pts[a].x * (1 - t) + pts[b].x * t;
+      ys[i] = pts[a].y * (1 - t) + pts[b].y * t;
+    }
+  }
+
+  // Gentle smoothing (24 passes at 15 s for full-domain CMAX, 64 for fallback)
+  const smoothPasses = hasCoreXY
+    ? Math.max(2, Math.round(24 * (0.25 / wrfDtMin)))
+    : Math.max(6, Math.round(64 * (0.25 / wrfDtMin)));
+  let sxs = [...xs], sys = [...ys];
+  for (let pass = 0; pass < smoothPasses; pass++) {
+    const nxs = [...sxs], nys = [...sys];
+    for (let i = 1; i < n - 1; i++) {
+      nxs[i] = 0.25 * sxs[i - 1] + 0.5 * sxs[i] + 0.25 * sxs[i + 1];
+      nys[i] = 0.25 * sys[i - 1] + 0.5 * sys[i] + 0.25 * sys[i + 1];
+    }
+    sxs = nxs; sys = nys;
+  }
+
+  return frames.map((f, i) => ({
     idx: i,
     tMin: i * wrfDtMin,
-    x: xs[i],
-    y: ys[i],
-    strength: Math.max(p.strength, frames[i].max_cyc || 0),
+    x: sxs[i],
+    y: sys[i],
+    active: i >= firstIdx && i <= lastIdx,
+    firstIdx,
+    lastIdx,
+    strength: Math.max(0.015, f.max_cyc || 0),
   }));
 }
 
@@ -450,14 +460,15 @@ export function createVortexCubeExplorer(terrainData, wrfInput, cm1CubeData, adm
     return Math.max(0.05, (hArr[fy][fx] / 1000.0 - WRF_Z0_KM) * WRF_Z_EXAG);
   }
 
-  // Delegates to shared exported computeWrfTrackPoints so 3D Explorer & 2D maps are bit-for-bit identical
+  // Delegates to shared continuous full-hour storm-core tracker so 3D Explorer & 2D maps are bit-for-bit identical
   function computeWrfTrack(frames, scenario) {
-    const isGuided = guidedScenarios.has(scenario);
-    const pts = computeWrfTrackPoints(frames, isGuided, wrfDtMin, trackConfigs[scenario] || null);
+    const pts = computeWrfTrackPoints(frames, wrfDtMin);
     return pts.map(p => ({
       x: p.x,
       y: p.y,
       yTerr: sampleTerrainY(p.x, p.y, scenario),
+      firstIdx: p.firstIdx,
+      lastIdx: p.lastIdx,
       strength: p.strength,
     }));
   }
@@ -1958,12 +1969,15 @@ export function createVortexCubeExplorer(terrainData, wrfInput, cm1CubeData, adm
         descent: lc.descent, bend: lc.bend, touching: lc.touching, opacity: lc.opacity,
       };
 
-      const startTrack = wrfMinToIdx(12);
-      const pastPts = idx >= startTrack ? track.slice(startTrack, idx + 1).map(p => new THREE.Vector3(p.x, p.yTerr + 0.14, -p.y)) : [];
+      const startTrack = Math.max(wrfMinToIdx(14), tr.firstIdx ?? wrfMinToIdx(14));
+      const endTrack = Math.min(track.length - 1, tr.lastIdx ?? (track.length - 1));
+      const pastEnd = Math.min(idx, endTrack);
+      const pastPts = pastEnd >= startTrack ? track.slice(startTrack, pastEnd + 1).map(p => new THREE.Vector3(p.x, p.yTerr + 0.14, -p.y)) : [];
       wrfPastTube = updateTrackTube(wrfGroup, wrfPastTube, pastPts, 0.085);
       if (wrfPastTube) wrfPastTube.visible = showVort;
 
-      const futPts = track.slice(Math.max(startTrack, idx)).map(p => new THREE.Vector3(p.x, p.yTerr + 0.12, -p.y));
+      const futStart = Math.max(startTrack, idx);
+      const futPts = futStart < endTrack ? track.slice(futStart, endTrack + 1).map(p => new THREE.Vector3(p.x, p.yTerr + 0.12, -p.y)) : [];
       if (showVort && futPts.length >= 2 && idx >= startTrack) {
         wrfTrackFutureLine.geometry.dispose();
         wrfTrackFutureLine.geometry = new THREE.BufferGeometry().setFromPoints(futPts);
