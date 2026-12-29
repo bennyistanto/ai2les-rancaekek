@@ -41,7 +41,7 @@ At `6.95°S`, Earth's rotational Coriolis force ($f \approx -1.75 \times 10^{-5}
 - **Interactive 15-Second 3D Explorer & Visual Labs (`dashboard/`):**
   - **15-Second 3D Atmospheric Cubes (`241` WRF frames across `15:06 to 16:06 WIB` + `97` CM1 `25 m` frames):** Smooth 60-fps interpolated clouds, rain curtains, valley-floor cold pool, draped BIG Kecamatan/Kabupaten borders, and a shared scenario-agnostic full-domain `CMAX` (`≥ 40 dBZ`) storm-core ground track (`core_xy`).
   - **Section 1 & 3 Interactive Diagnostics:** 45° Skew-T Log-P pre-storm sounding (Southern-Hemisphere WMO wind barbs + 681 m valley-floor parcel toggle unlocking `3,022 J/kg` CAPE) and `WeatherNext 3 (0.1°)` multi-variable lead-time explorer (`00Z / 03Z / 06Z`).
-  - **Section 5 All-Scenario Track Map & 15 s Evolution Chart:** Zoomable (`1.0×` to `10.0×` + `Focus PT. Kahatex (3.5×)`), hover-to-isolate map plotting all four 111 m WRF full-domain `CMAX` tracks (dashed counterfactuals) and translucent valley-floor clockwise vortex footprints (`ζ ≤ −0.035 s⁻¹`) against ITB's observed swath, paired with a 241-frame 15-second valley evolution chart (`3 km` corridor spin, peak `111 m` wind, and storm updraft lift) with click-to-jump-3D.
+  - **Section 5 All-Scenario Track Map, 15 s Evolution Chart & Interactive Condition Lab:** Zoomable (`1.0×` to `10.0×` + `Focus PT. Kahatex (3.5×)`), hover-to-isolate map plotting all four 111 m WRF full-domain `CMAX` tracks (dashed counterfactuals) and translucent valley-floor clockwise vortex footprints (`ζ ≤ −0.035 s⁻¹`) against ITB's observed swath; a 241-frame 15-second valley evolution chart (`3 km` corridor spin, peak `111 m` wind, and storm updraft lift) with click-to-jump-3D; and an **Interactive Condition Lab** (`#sec-condition-lab`) with 4 physical sliders, 5 verified WRF/CM1 anchor presets, a live 3-step physics chain strip, animated valley airflow with steering shift and roof-peeling visual, EF0/EF1 wind-damage threshold bar, and a two-way hover-and-drag `Match × Fuel` stability regime map.
 
 ### Scenario Provenance (Which Numbers Come From Which Run)
 * **Real-World Free-Running (`CTRL`, default headline):** Unassisted ERA5-forced WRF (`9 km → 37 m`) + stationary `25 m` CM1 core (`136 km/h`, `-15.2 hPa`, `6.9 km` track).
@@ -96,7 +96,7 @@ cd dashboard
 npm install
 npm run dev
 ```
-Open `http://127.0.0.1:3000/` to explore the 15-second 3D atmospheric cube (with dynamic North arrow and draped BIG Kecamatan/Kabupaten boundaries), 45° Skew-T Log-P sounding, WeatherNext 3 lead-time charts, 2D vertical cross-section slicer, zoomable all-scenario CMAX track & vortex-footprint map, 241-frame 15-second valley evolution chart, counterfactual lab, and institutional comparisons (BMKG, BRIN, IPB, ITB).
+Open `http://127.0.0.1:3000/` to explore the 15-second 3D atmospheric cube (with dynamic North arrow and draped BIG Kecamatan/Kabupaten boundaries), 45° Skew-T Log-P sounding, WeatherNext 3 lead-time charts, 2D vertical cross-section slicer, zoomable all-scenario CMAX track & vortex-footprint map, 241-frame 15-second valley evolution chart, interactive *Puting Beliung* Condition Lab, counterfactual lab, and institutional comparisons (BMKG, BRIN, IPB, ITB).
 
 ### 2. Python Analysis Environment (WSL2 / Linux / Windows)
 ```bash

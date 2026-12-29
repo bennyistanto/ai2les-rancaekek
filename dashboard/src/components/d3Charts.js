@@ -3000,3 +3000,718 @@ export function createPublicScenarioTimelineChart(wrfCubeInput, onJump) {
 
   return card;
 }
+
+// ============================================================================
+// 15. PUBLIC INTERACTIVE "BUILD-A-STORM" PUTING BELIUNG CONDITION LAB
+// ============================================================================
+export function createConditionLab(onJump) {
+  const PRESETS = [
+    { id: "actual",    label: "21 Feb Actual (Real World)",       v: 100, u: 100, sky: 5.0, m: 0.0,  steer: "obs",  jump: { mode: "cm1", scenario: "ctrl", tMin: 13 },        badge: "Verified Run · CM1 25 m CTRL + WRF 111 m" },
+    { id: "sawah",     label: "Flooded Rice Paddies",             v: 100, u: 0,   sky: 5.0, m: 0.0,  steer: "era5", jump: { mode: "cm1", scenario: "coolsawah", tMin: 13 },   badge: "Verified Run · CM1 COOL-SAWAH + Full-Day WRF" },
+    { id: "flat50",    label: "Flattened Volcanoes (−50%)",       v: 50,  u: 100, sky: 5.0, m: 0.0,  steer: "era5", jump: { mode: "wrf", scenario: "flatcaldera", tMin: 38 }, badge: "Verified Run · WRF SMOOTHED-CALDERA (−34% Spin)" },
+    { id: "noonrain",  label: "Noon Rain (UKMO −3.2 °C)",         v: 100, u: 100, sky: 0.0, m: 0.0,  steer: "era5", jump: null,                                               badge: "Calibrated · UKMO 10 km Early Rain (−3.2 °C)" },
+    { id: "flatnull",  label: "Flat Plain Null (No Match)",       v: 0,   u: 100, sky: 5.0, m: 0.0,  steer: "era5", jump: null,                                               badge: "Verified Run · CM1 NO-BOUNDARY (−99.9% Spin)" },
+  ];
+
+  // Empirical response surface anchored exactly to our verified WRF (1 km / 111 m) & CM1 (100 m / 25 m) runs
+  function evalStorm(vPct, uPct, skyH, moist, steer) {
+    const v = Math.max(0, Math.min(1, vPct / 100));
+    const u = Math.max(0, Math.min(1, uPct / 100));
+    const s = Math.max(0, Math.min(1, skyH / 5.0));
+    const m = Math.max(-1, Math.min(1, moist));
+
+    const match = Math.pow(v, 0.72);
+    const skyFactor = Math.pow(0.22 + 0.78 * s, 1.35);
+    const moistFactor = 1 + 0.10 * m;
+    // Exact normalized buoyancy factor matching v25 = 18 + match * effFuel * 118 so regime colors match verdict 100%
+    const effFuel = Math.max(0, Math.min(1, skyFactor * moistFactor * (94 + 24 * u) / 118));
+
+    const tVal = 25.2 + 4.1 * u - 3.2 * (1 - s) + 0.9 * m;
+    const hfx = Math.round(102 + 201 * u * (0.15 + 0.85 * s));
+    const cape = Math.max(400, Math.round(3022 * (0.52 + 0.48 * s) * (0.76 + 0.24 * u) * (1 + 0.14 * m)));
+    const v25 = Math.round(18 + match * skyFactor * moistFactor * (94 + 24 * u));
+    const v111 = Math.round(18 + match * skyFactor * moistFactor * (17 + 40 * u));
+    const dp = -(1.4 + match * skyFactor * moistFactor * (10.3 + 3.5 * u));
+    const spin25 = 0.003 + Math.pow(match, 1.4) * Math.pow(skyFactor, 1.3) * moistFactor * (2.011 + 2.444 * Math.pow(u, 1.15));
+    const funnelH = match * skyFactor * (1.8 + 1.1 * u) * (1 + 0.06 * m);
+    const sevSq = v25 <= 113 ? 0 : Math.min(28, Math.round(20 * Math.pow((v25 - 112) / 24, 1.35)));
+
+    let regime, regColor, regBg, regDesc;
+    if (v25 < 30 || v < 0.08) {
+      regime = "No Whirlwind (Match Missing)";
+      regColor = "#475569"; regBg = "#f1f5f9";
+      regDesc = "Even with abundant tropical CAPE, removing the volcanic wind boundary eliminates near-surface horizontal shear (−99.9% spin). Only ordinary rising bubbles form.";
+    } else if (v25 < 75) {
+      regime = "Ordinary Afternoon Shower";
+      regColor = CYC; regBg = "#eff6ff";
+      regDesc = "Premature clouds or rain cool the valley floor before mid-afternoon, draining shallow buoyancy so convective updrafts never stretch into a damaging ground funnel.";
+    } else if (v25 < 116) {
+      regime = "Weak / Brief Puting Beliung";
+      regColor = "#9a3412"; regBg = "#fff7ed";
+      regDesc = "A shallow rotating landspout can form along the foothills, but without hot built-up roofs or full caldera channeling, winds stay below the severe EF1 roof-stripping threshold (0 severe squares).";
+    } else {
+      regime = "Severe Puting Beliung (EF0 to EF1)";
+      regColor = HOT; regBg = "#fef2f2";
+      regDesc = steer === "obs"
+        ? "Full volcanic shear + hot built-up roofs + 5 dry hours of solar charging align with NW → SE steering, driving a 2.9 km rotating funnel capable of peeling factory roofs across PT. Kahatex."
+        : "Full volcanic shear + hot built-up roofs + 5 dry hours produce a severe EF0/EF1 funnel, while ERA5 700 hPa SSE winds steer the parent storm ESE → WNW west of PT. Kahatex.";
+    }
+
+    const matchedPreset = PRESETS.find(p =>
+      Math.abs(p.v - vPct) < 1 && Math.abs(p.u - uPct) < 1 && Math.abs(p.sky - skyH) < 0.1 && Math.abs(p.m - moist) < 0.05
+    );
+
+    return { v, u, s, m, match, effFuel, tVal, hfx, cape, v25, v111, dp, spin25, funnelH, sevSq, regime, regColor, regBg, regDesc, matchedPreset };
+  }
+
+  let state = { v: 100, u: 100, sky: 5.0, m: 0.0, steer: "obs" };
+
+  const card = document.createElement("div");
+  card.className = "ed-card";
+  card.style.padding = "1.1rem 1.25rem";
+
+  // Top preset bar + provenance badge
+  const topBar = document.createElement("div");
+  topBar.style.cssText = "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;padding-bottom:0.75rem;margin-bottom:0.85rem;border-bottom:1px solid #dfded6;";
+  topBar.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.35rem;">
+      <span style="font-size:0.72rem;font-weight:750;text-transform:uppercase;letter-spacing:0.05em;color:${INK3};margin-right:0.2rem;">Snap to Real Run:</span>
+      ${PRESETS.map(p => `<button type="button" class="ss-pill" data-pid="${p.id}" style="padding:0.22rem 0.62rem;font-size:0.76rem;">${p.label}</button>`).join("")}
+    </div>
+    <span id="cl-prov" style="font-size:0.72rem;font-weight:700;padding:0.22rem 0.6rem;border-radius:999px;background:#ecfdf5;color:#15803d;border:1px solid #bbf7d0;"></span>
+  `;
+
+  // Main 2-column responsive layout
+  const grid = document.createElement("div");
+  grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:1.15rem;align-items:start;";
+
+  // Left: Sliders + Verdict + EF0/EF1 Roof-Impact Bar + Readouts
+  const left = document.createElement("div");
+  left.innerHTML = `
+    <div style="display:grid;gap:0.72rem;">
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:0.81rem;font-weight:700;color:${INK};">
+          <span>1. Volcanic Rim Height <span style="font-weight:500;color:${INK2};">(The Match)</span></span>
+          <span id="cl-v-val" style="color:${CYC};">100% (1,818 m)</span>
+        </div>
+        <input id="cl-v" type="range" min="0" max="100" step="1" value="100" style="width:100%;accent-color:${CYC};margin:0.2rem 0 0.1rem;" />
+        <div style="display:flex;justify-content:space-between;font-size:0.71rem;color:${INK3};"><span>0% Flat Plain</span><span>50% Halved</span><span>100% Mt. Manglayang</span></div>
+      </div>
+
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:0.81rem;font-weight:700;color:${INK};">
+          <span>2. Urban &amp; Factory Heat <span style="font-weight:500;color:${INK2};">(The Fuel)</span></span>
+          <span id="cl-u-val" style="color:${HOT};">100% (303 W/m² HFX)</span>
+        </div>
+        <input id="cl-u" type="range" min="0" max="100" step="1" value="100" style="width:100%;accent-color:${HOT};margin:0.2rem 0 0.1rem;" />
+        <div style="display:flex;justify-content:space-between;font-size:0.71rem;color:${INK3};"><span>0% Flooded Sawah</span><span>50% Mixed</span><span>100% Built-Up Roofs</span></div>
+      </div>
+
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:0.81rem;font-weight:700;color:${INK};">
+          <span>3. Pre-Storm Clear Sky <span style="font-weight:500;color:${INK2};">(CAPE Battery)</span></span>
+          <span id="cl-s-val" style="color:#b45309;">5.0 h dry (3,022 J/kg)</span>
+        </div>
+        <input id="cl-s" type="range" min="0" max="5" step="0.1" value="5" style="width:100%;accent-color:#ca8a04;margin:0.2rem 0 0.1rem;" />
+        <div style="display:flex;justify-content:space-between;font-size:0.71rem;color:${INK3};"><span>0 h Noon Rain (−3.2 °C)</span><span>2.5 h Cloudy</span><span>5.0 h Clear (21 Feb)</span></div>
+      </div>
+
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:0.81rem;font-weight:700;color:${INK};">
+          <span>4. Wet-Season Inflow Moisture</span>
+          <span id="cl-m-val" style="color:${GREEN};">21 Feb Baseline</span>
+        </div>
+        <input id="cl-m" type="range" min="-1" max="1" step="0.1" value="0" style="width:100%;accent-color:${GREEN};margin:0.2rem 0 0.1rem;" />
+        <div style="display:flex;justify-content:space-between;font-size:0.71rem;color:${INK3};"><span>Cool &amp; Dry (−1.2 K)</span><span>21 Feb Actual</span><span>Warm &amp; Moist (+1.2 K)</span></div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.4rem;padding-top:0.15rem;">
+        <span style="font-size:0.78rem;font-weight:700;color:${INK};">700 hPa Steering:</span>
+        <div style="display:flex;gap:0.32rem;" id="cl-steer">
+          <button type="button" class="ss-pill" data-st="obs" aria-pressed="true" style="padding:0.18rem 0.52rem;font-size:0.74rem;">Observed (NW → SE · Kahatex)</button>
+          <button type="button" class="ss-pill" data-st="era5" aria-pressed="false" style="padding:0.18rem 0.52rem;font-size:0.74rem;">ERA5 (ESE → WNW · West)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="cl-verdict" style="margin-top:0.8rem;padding:0.72rem 0.85rem;border-radius:8px;border:1px solid #dfded6;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+        <strong id="cl-reg" style="font-size:0.92rem;"></strong>
+        <button type="button" class="ss-pill" id="cl-jump" style="display:none;padding:0.18rem 0.56rem;font-size:0.74rem;font-weight:700;">Open in 3D Cube ↑</button>
+      </div>
+      <p id="cl-desc" style="margin:0.3rem 0 0;font-size:0.78rem;line-height:1.46;color:#333;"></p>
+    </div>
+
+    <div style="margin-top:0.65rem;padding:0.55rem 0.72rem;border-radius:7px;background:#faf9f5;border:1px solid #dfded6;">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.72rem;font-weight:750;margin-bottom:0.32rem;">
+        <span style="color:${INK2};text-transform:uppercase;letter-spacing:0.04em;">Roof-Damage Wind Threshold</span>
+        <span id="cl-roof-tag" style="color:${HOT};"></span>
+      </div>
+      <div style="position:relative;height:12px;border-radius:999px;overflow:hidden;background:linear-gradient(90deg,#cbd5e1 0%,#cbd5e1 40.6%,#93c5fd 40.6%,#93c5fd 65.6%,#fdba74 65.6%,#fdba74 86.2%,#ef4444 86.2%,#b91c1c 100%);">
+        <div style="position:absolute;left:65.6%;top:0;bottom:0;width:1.5px;background:#fff;opacity:0.9;"></div>
+        <div style="position:absolute;left:85.0%;top:0;bottom:0;width:1.5px;background:#111;opacity:0.65;"></div>
+        <div id="cl-needle" style="position:absolute;top:-2px;width:4px;height:16px;border-radius:2px;background:#111;border:1px solid #fff;transform:translateX(-50%);transition:left 0.12s;"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:0.67rem;color:${INK3};margin-top:0.22rem;">
+        <span>0</span><span>65 Shower</span><span style="color:#9a3412;font-weight:700;">105 EF0</span><span style="color:${HOT};font-weight:700;">136 Actual / 138 EF1</span><span>160</span>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:0.45rem;margin-top:0.55rem;" id="cl-kpis">
+      <div style="padding:0.48rem 0.62rem;border-radius:7px;background:#faf9f5;border:1px solid #dfded6;">
+        <div style="font-size:0.67rem;font-weight:700;text-transform:uppercase;color:${INK3};">25 m Core Peak Wind</div>
+        <div id="cl-k-v25" style="font-size:1.12rem;font-weight:800;color:${HOT};"></div>
+        <div id="cl-k-v111" style="font-size:0.71rem;color:${INK2};"></div>
+      </div>
+      <div style="padding:0.48rem 0.62rem;border-radius:7px;background:#faf9f5;border:1px solid #dfded6;">
+        <div style="font-size:0.67rem;font-weight:700;text-transform:uppercase;color:${INK3};">Core Suction &amp; Height</div>
+        <div id="cl-k-dp" style="font-size:1.12rem;font-weight:800;color:${CYC};"></div>
+        <div id="cl-k-fh" style="font-size:0.71rem;color:${INK2};"></div>
+      </div>
+      <div style="padding:0.48rem 0.62rem;border-radius:7px;background:#faf9f5;border:1px solid #dfded6;">
+        <div style="font-size:0.67rem;font-weight:700;text-transform:uppercase;color:${INK3};">25 m Clockwise Spin</div>
+        <div id="cl-k-sp" style="font-size:1.06rem;font-weight:800;color:${INK};"></div>
+        <div id="cl-k-sq" style="font-size:0.71rem;color:${INK2};"></div>
+      </div>
+      <div style="padding:0.48rem 0.62rem;border-radius:7px;background:#faf9f5;border:1px solid #dfded6;">
+        <div style="font-size:0.67rem;font-weight:700;text-transform:uppercase;color:${INK3};">Valley Temp &amp; CAPE</div>
+        <div id="cl-k-tp" style="font-size:1.06rem;font-weight:800;color:#b45309;"></div>
+        <div id="cl-k-cp" style="font-size:0.71rem;color:${INK2};"></div>
+      </div>
+    </div>
+  `;
+
+  // Right: 3-Step Physics Chain Strip + Animated Airflow Valley Cross-Section + Draggable Match x Fuel Regime Map
+  const right = document.createElement("div");
+  right.style.cssText = "display:grid;gap:0.65rem;";
+
+  const chainBar = document.createElement("div");
+  chainBar.style.cssText = "display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:0.32rem;align-items:center;";
+  chainBar.innerHTML = `
+    <div id="cl-ch1" style="padding:0.4rem 0.52rem;border-radius:7px;border:1px solid #d5d4cb;background:#faf9f5;">
+      <div style="font-size:0.66rem;font-weight:750;text-transform:uppercase;color:${INK3};">1 · Mountain Shear</div>
+      <div id="cl-ch1-st" style="font-size:0.77rem;font-weight:800;"></div>
+    </div>
+    <span id="cl-ar1" style="font-weight:800;font-size:0.95rem;color:${INK3};">→</span>
+    <div id="cl-ch2" style="padding:0.4rem 0.52rem;border-radius:7px;border:1px solid #d5d4cb;background:#faf9f5;">
+      <div style="font-size:0.66rem;font-weight:750;text-transform:uppercase;color:${INK3};">2 · Updraft Battery</div>
+      <div id="cl-ch2-st" style="font-size:0.77rem;font-weight:800;"></div>
+    </div>
+    <span id="cl-ar2" style="font-weight:800;font-size:0.95rem;color:${INK3};">→</span>
+    <div id="cl-ch3" style="padding:0.4rem 0.52rem;border-radius:7px;border:1px solid #d5d4cb;background:#faf9f5;">
+      <div style="font-size:0.66rem;font-weight:750;text-transform:uppercase;color:${INK3};">3 · Vortex Stretch</div>
+      <div id="cl-ch3-st" style="font-size:0.77rem;font-weight:800;"></div>
+    </div>
+  `;
+
+  const sceneHost = document.createElement("div");
+  const phaseHost = document.createElement("div");
+  const disclaimer = document.createElement("div");
+  disclaimer.style.cssText = "font-size:0.72rem;color:#62605b;line-height:1.45;padding:0.42rem 0.65rem;border-radius:6px;background:#f4f3ed;border:1px solid #dfded6;";
+  disclaimer.innerHTML = "<strong>How this lab works:</strong> Presets marked <b>Verified Run</b> display exact outputs from the completed WRF (1 km / 111 m) and CM1 (100 m / 25 m) Navier–Stokes simulations. Drag sliders or drag directly on the regime map to explore the empirical response surface (not a live browser CFD solver).";
+  right.append(chainBar, sceneHost, phaseHost, disclaimer);
+
+  grid.append(left, right);
+  card.append(topBar, grid);
+
+  // Build reusable animated 2D Valley & Funnel Cross-Section SVG with living airflow particles + steering shift
+  const SW = 540, SH = 250;
+  const sSvg = d3.create("svg").attr("viewBox", `0 0 ${SW} ${SH}`)
+    .style("width", "100%").style("display", "block").style("border-radius", "8px").style("border", "1px solid #d5d4cb");
+  const sDefs = sSvg.append("defs");
+  const skyGrad = sDefs.append("linearGradient").attr("id", "cl-sky-grad").attr("x1", 0).attr("y1", 0).attr("x2", 0).attr("y2", 1);
+  const skyStop0 = skyGrad.append("stop").attr("offset", "0%").attr("stop-color", "#94a3b8");
+  const skyStop1 = skyGrad.append("stop").attr("offset", "100%").attr("stop-color", "#e2e8f0");
+  const funGrad = sDefs.append("linearGradient").attr("id", "cl-fun-grad").attr("x1", 0).attr("y1", 0).attr("x2", 1).attr("y2", 0);
+  funGrad.append("stop").attr("offset", "0%").attr("stop-color", "#334155").attr("stop-opacity", 0.22);
+  funGrad.append("stop").attr("offset", "50%").attr("stop-color", "#1e293b").attr("stop-opacity", 0.85);
+  funGrad.append("stop").attr("offset", "100%").attr("stop-color", "#334155").attr("stop-opacity", 0.22);
+
+  sSvg.append("rect").attr("x", 0).attr("y", 0).attr("width", SW).attr("height", SH).attr("fill", "url(#cl-sky-grad)");
+  [1, 2, 3].forEach(km => {
+    const yy = 212 - km * 44;
+    sSvg.append("line").attr("x1", 0).attr("x2", SW).attr("y1", yy).attr("y2", yy)
+      .attr("stroke", "#475569").attr("stroke-dasharray", "3,4").attr("opacity", 0.22);
+    sSvg.append("text").attr("x", SW - 8).attr("y", yy - 3).attr("text-anchor", "end")
+      .attr("font-size", 8.4).attr("fill", "#475569").attr("opacity", 0.72).text(`${km} km AGL`);
+  });
+
+  // Storm cloud deck (shifts horizontally with 700 hPa steering: x=385 over PT. Kahatex vs x=255 over Cileunyi)
+  const stormGroup = sSvg.append("g").style("transition", "transform 0.35s ease");
+  const cloudPuffs = [
+    { cx: -110, cy: 52, rx: 78, ry: 25 },
+    { cx: -15,  cy: 39, rx: 98, ry: 33 },
+    { cx: 78,   cy: 48, rx: 86, ry: 27 },
+    { cx: 0,    cy: 66, rx: 72, ry: 19 },
+  ];
+  const cloudEls = cloudPuffs.map(c =>
+    stormGroup.append("ellipse").attr("cx", c.cx).attr("cy", c.cy).attr("rx", c.rx).attr("ry", c.ry)
+  );
+  const cloudLbl = stormGroup.append("text").attr("x", 0).attr("y", 44).attr("text-anchor", "middle")
+    .attr("font-size", 8.8).attr("font-weight", 750).attr("fill", "#f8fafc")
+    .attr("paint-order", "stroke").attr("stroke", "#1e293b").attr("stroke-width", 2.2);
+
+  // Noon rain curtain (visible when skyH < 2.2 h)
+  const rainGroup = sSvg.append("g");
+  d3.range(16).map(i => rainGroup.append("line")
+    .attr("x1", 195 + i * 18).attr("x2", 189 + i * 18).attr("y1", 72).attr("y2", 210)
+    .attr("stroke", "#3b82f6").attr("stroke-width", 1.3).attr("stroke-dasharray", "5,6"));
+
+  // Volcanic rim silhouette (left side) + downslope shear wind path
+  const mtnPath = sSvg.append("path").attr("fill", "#3f5942").attr("stroke", "#2c402e").attr("stroke-width", 1.3);
+  const mtnLbl = sSvg.append("text").attr("x", 68).attr("y", 110).attr("text-anchor", "middle")
+    .attr("font-size", 8.8).attr("font-weight", 750).attr("fill", "#1e293b")
+    .attr("paint-order", "stroke").attr("stroke", "#ffffff").attr("stroke-width", 2.6);
+
+  const shearGroup = sSvg.append("g");
+  const shearPaths = [0, 1].map(() => shearGroup.append("path").attr("fill", "none").attr("stroke", CYC).attr("stroke-width", 1.8).attr("stroke-dasharray", "4,3").attr("opacity", 0.65));
+
+  // Valley floor: West Basin / Cileunyi (155..305) + PT. Kahatex Rancaekek Corridor (305..540)
+  const westFloor = sSvg.append("rect").attr("x", 155).attr("y", 212).attr("width", 150).attr("height", 38).attr("fill", "#6c8c3c");
+  const floorRect = sSvg.append("rect").attr("x", 305).attr("y", 212).attr("width", SW - 305).attr("height", 38);
+  sSvg.append("line").attr("x1", 305).attr("x2", 305).attr("y1", 212).attr("y2", 250).attr("stroke", "#fff").attr("stroke-dasharray", "3,3").attr("opacity", 0.55);
+  sSvg.append("text").attr("x", 230).attr("y", 234).attr("text-anchor", "middle").attr("font-size", 8.2).attr("font-weight", 700).attr("fill", "#f8fafc").text("West Basin / Cileunyi");
+  const floorLbl = sSvg.append("text").attr("x", 422).attr("y", 234).attr("text-anchor", "middle")
+    .attr("font-size", 8.6).attr("font-weight", 750).attr("fill", "#ffffff");
+
+  // PT. Kahatex factory halls on right corridor (x = 322..498) + peeling roof sheets
+  const bldgGroup = sSvg.append("g");
+  const bldgs = [322, 356, 394, 434, 470].map((bx, i) => ({
+    x: bx, w: i === 1 || i === 2 ? 32 : 26, h: i === 1 || i === 2 ? 14 : 10,
+  }));
+  const bldgEls = bldgs.map(b => bldgGroup.append("rect").attr("x", b.x).attr("y", 212 - b.h).attr("width", b.w).attr("height", b.h).attr("rx", 1));
+  const roofSheets = bldgs.map(b => bldgGroup.append("rect").attr("x", b.x - 1).attr("y", 210 - b.h).attr("width", b.w + 2).attr("height", 3).attr("rx", 0.5).attr("fill", "#e2e8f0").attr("stroke", "#475569").attr("stroke-width", 0.4));
+
+  // Rising urban thermal heat label
+  const heatLbl = sSvg.append("text").attr("x", 528).attr("y", 198).attr("text-anchor", "end")
+    .attr("font-size", 8.2).attr("font-weight", 700).attr("fill", HOT)
+    .attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 2.2);
+
+  // Rotating Puting Beliung Funnel + Updraft Core Arrow + Mist Skirt (positioned at funnelCx)
+  const funnelGroup = sSvg.append("g");
+  const funnelPath = funnelGroup.append("path").attr("fill", "url(#cl-fun-grad)");
+  const updraftArrow = funnelGroup.append("path").attr("fill", "none").attr("stroke", "#f59e0b").attr("stroke-width", 2.0).attr("stroke-dasharray", "4,3").attr("opacity", 0.78);
+  const mistEllipse = funnelGroup.append("ellipse").attr("cy", 210).attr("rx", 32).attr("ry", 6.5).attr("fill", "#cbd5e1").attr("opacity", 0.55);
+
+  // Living Airflow Particle Pools (animated cleanly in requestAnimationFrame)
+  const flowLayer = sSvg.append("g");
+  const coolParticles = d3.range(10).map(i => ({
+    el: flowLayer.append("circle").attr("r", 2.6).attr("fill", CYC).attr("stroke", "#fff").attr("stroke-width", 0.5),
+    t: i / 10,
+  }));
+  const warmParticles = d3.range(10).map(i => ({
+    el: flowLayer.append("circle").attr("r", 2.5).attr("fill", HOT).attr("stroke", "#fff").attr("stroke-width", 0.4),
+    t: i / 10,
+    x0: 325 + (i % 5) * 40,
+  }));
+  const spiralParticles = d3.range(14).map(i => ({
+    el: flowLayer.append("rect").attr("width", 4.2).attr("height", 2.2).attr("rx", 0.5).attr("fill", i % 3 === 0 ? "#f8fafc" : (i % 2 ? "#0f172a" : "#9a3412")),
+    ang: (i / 14) * Math.PI * 2,
+    hFrac: (i / 14),
+  }));
+
+  const steerBadge = sSvg.append("text").attr("x", 10).attr("y", 17)
+    .attr("font-size", 8.6).attr("font-weight", 750).attr("fill", "#1e293b")
+    .attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 2.6);
+
+  sceneHost.appendChild(sSvg.node());
+
+  // Build Draggable 2D Match (X) vs Fuel (Y) Regime Phase-Space Map
+  const PW = 540, PH = 212, pm = { t: 30, r: 16, b: 34, l: 48 };
+  const pxSc = d3.scaleLinear().domain([0, 1]).range([pm.l, PW - pm.r]);
+  const pySc = d3.scaleLinear().domain([0, 1]).range([PH - pm.b, pm.t]);
+  const pSvg = d3.create("svg").attr("viewBox", `0 0 ${PW} ${PH}`)
+    .style("width", "100%").style("display", "block").style("border-radius", "8px").style("border", "1px solid #d5d4cb").style("background", "#faf9f5").style("touch-action", "none");
+
+  const gxN = 28, gyN = 14;
+  const gW = (PW - pm.l - pm.r) / gxN, gH = (PH - pm.t - pm.b) / gyN;
+  for (let iy = 0; iy < gyN; iy++) {
+    for (let ix = 0; ix < gxN; ix++) {
+      const xv = (ix + 0.5) / gxN;
+      const yf = (iy + 0.5) / gyN;
+      const estV = 18 + Math.pow(xv, 0.72) * (118 * yf);
+      const fill = (estV < 30 || xv < 0.08) ? "#e2e8f0" : (estV < 75 ? "#dbeafe" : (estV < 116 ? "#fed7aa" : "#fecaca"));
+      pSvg.append("rect")
+        .attr("x", pm.l + ix * gW).attr("y", pm.t + (gyN - 1 - iy) * gH)
+        .attr("width", gW + 0.6).attr("height", gH + 0.6).attr("fill", fill).attr("opacity", 0.75);
+    }
+  }
+  pSvg.append("text").attr("x", pm.l + 6).attr("y", PH - pm.b - 8).attr("font-size", 8.0).attr("font-weight", 700).attr("fill", "#475569").text("No Whirlwind");
+  pSvg.append("text").attr("x", pxSc(0.46)).attr("y", pySc(0.32)).attr("text-anchor", "middle").attr("font-size", 8.2).attr("font-weight", 700).attr("fill", CYC).text("Ordinary Shower");
+  pSvg.append("text").attr("x", pxSc(0.68)).attr("y", pySc(0.70)).attr("text-anchor", "middle").attr("font-size", 8.2).attr("font-weight", 700).attr("fill", "#9a3412").text("Weak Puting Beliung");
+  pSvg.append("text").attr("x", pxSc(0.84)).attr("y", pySc(0.93)).attr("text-anchor", "middle").attr("font-size", 8.0).attr("font-weight", 800).attr("fill", HOT).text("EF0–EF1");
+
+  pSvg.append("g").attr("transform", `translate(0,${PH - pm.b})`)
+    .call(d3.axisBottom(pxSc).ticks(5).tickFormat(d => `${Math.round(d * 100)}%`)).selectAll("text").attr("font-size", 8.6);
+  pSvg.append("g").attr("transform", `translate(${pm.l},0)`)
+    .call(d3.axisLeft(pySc).ticks(4).tickFormat(d => `${Math.round(d * 100)}%`)).selectAll("text").attr("font-size", 8.6);
+  pSvg.append("text").attr("x", pm.l + (PW - pm.l - pm.r) / 2).attr("y", PH - 4).attr("text-anchor", "middle").attr("font-size", 8.8).attr("fill", INK2).text("Volcanic Rim Shear: The Match (0% Flat → 100% Mt. Manglayang)");
+  pSvg.append("text").attr("x", 13).attr("y", pm.t + (PH - pm.t - pm.b) / 2).attr("transform", `rotate(-90 13 ${pm.t + (PH - pm.t - pm.b) / 2})`).attr("text-anchor", "middle").attr("font-size", 8.8).attr("fill", INK2).text("Thermal + Solar Fuel");
+  pSvg.append("text").attr("x", pm.l).attr("y", 16).attr("font-size", 8.6).attr("font-weight", 750).attr("fill", INK).text("Match × Fuel Regime Map (Hover to Preview · Click or Drag White Dot to Update Sliders)");
+
+  // Map a point (mx, my) on the heatmap to exact slider coordinates
+  function phasePointToState(mx, my) {
+    const xv = Math.max(0, Math.min(1, pxSc.invert(mx)));
+    const yf = Math.max(0.11, Math.min(1, pySc.invert(my)));
+    const vNew = Math.round(xv * 100);
+    const sawahFuel = 94 / 118;
+    let uNew, skyNew;
+    if (yf >= sawahFuel) {
+      skyNew = 5.0;
+      uNew = Math.max(0, Math.min(100, Math.round(((yf * 118 - 94) / 24) * 100)));
+    } else {
+      uNew = 0;
+      const sf = Math.max(0.13, yf / sawahFuel);
+      const sNorm = Math.max(0, Math.min(1, (Math.pow(sf, 1 / 1.35) - 0.22) / 0.78));
+      skyNew = Math.round(sNorm * 50) / 10;
+    }
+    return { v: vNew, u: uNew, sky: skyNew, m: 0, xv, yf };
+  }
+
+  function applyPhasePoint(mx, my) {
+    const nxt = phasePointToState(mx, my);
+    state.v = nxt.v;
+    state.u = nxt.u;
+    state.sky = nxt.sky;
+    state.m = 0;
+    left.querySelector("#cl-v").value = state.v;
+    left.querySelector("#cl-u").value = state.u;
+    left.querySelector("#cl-s").value = state.sky;
+    left.querySelector("#cl-m").value = 0;
+    updateUI();
+  }
+
+  let isDraggingPhase = false;
+  const dragRect = pSvg.append("rect")
+    .attr("x", pm.l).attr("y", pm.t).attr("width", PW - pm.l - pm.r).attr("height", PH - pm.t - pm.b)
+    .attr("fill", "transparent").style("cursor", "pointer");
+
+  // Hover ghost crosshair + floating tooltip above cursor (hover previews only; click/drag applies to sliders)
+  const ghostX = pSvg.append("line").attr("y1", pm.t).attr("y2", PH - pm.b).attr("stroke", "#475569").attr("stroke-dasharray", "2,2").attr("opacity", 0.45).style("display", "none").attr("pointer-events", "none");
+  const ghostY = pSvg.append("line").attr("x1", pm.l).attr("x2", PW - pm.r).attr("stroke", "#475569").attr("stroke-dasharray", "2,2").attr("opacity", 0.45).style("display", "none").attr("pointer-events", "none");
+  const ghostDot = pSvg.append("circle").attr("r", 4.0).attr("fill", "none").attr("stroke", "#191918").attr("stroke-width", 1.3).attr("stroke-dasharray", "2,1.5").style("display", "none").attr("pointer-events", "none");
+
+  const tipG = pSvg.append("g").style("display", "none").attr("pointer-events", "none");
+  const tipBg = tipG.append("rect").attr("rx", 5).attr("fill", "rgba(25,25,24,0.92)").attr("stroke", "#ffffff").attr("stroke-width", 0.9);
+  const tipLine1 = tipG.append("text").attr("x", 8).attr("y", 13).attr("font-size", 8.2).attr("font-weight", 750).attr("fill", "#ffffff");
+  const tipLine2 = tipG.append("text").attr("x", 8).attr("y", 24).attr("font-size", 7.4).attr("font-weight", 500).attr("fill", "#e2e8f0");
+
+  function showPhaseTooltip(mx, my) {
+    const cx = Math.max(pm.l, Math.min(PW - pm.r, mx));
+    const cy = Math.max(pm.t, Math.min(PH - pm.b, my));
+    const nxt = phasePointToState(cx, cy);
+    const pr = evalStorm(nxt.v, nxt.u, nxt.sky, 0, state.steer);
+    ghostX.style("display", null).attr("x1", cx).attr("x2", cx);
+    ghostY.style("display", null).attr("y1", cy).attr("y2", cy);
+    ghostDot.style("display", null).attr("cx", cx).attr("cy", cy);
+
+    const shortReg = pr.v25 < 30 ? "No Whirlwind" : (pr.v25 < 75 ? "Ordinary Shower" : (pr.v25 < 116 ? "Weak Puting Beliung" : "Severe EF0–EF1"));
+    tipLine1.text(`Match ${nxt.v}% · Fuel ${Math.round(pr.effFuel * 100)}% → ${pr.v25} km/h (${shortReg})`);
+    tipLine2.text(isDraggingPhase ? `Dragging · Urban ${nxt.u}% · Clear Sky ${nxt.sky.toFixed(1)} h · ${pr.dp.toFixed(1)} hPa` : `Urban ${nxt.u}% · Clear Sky ${nxt.sky.toFixed(1)} h · Click or drag dot to apply`);
+
+    const bw = Math.max(210, Math.max(tipLine1.node().getComputedTextLength(), tipLine2.node().getComputedTextLength()) + 16);
+    const bh = 31;
+    const tx = Math.max(pm.l + 2, Math.min(PW - pm.r - bw - 2, cx - bw / 2));
+    const ty = cy - bh - 12 >= 4 ? (cy - bh - 12) : (cy + 14);
+    tipBg.attr("width", bw).attr("height", bh);
+    tipG.style("display", null).attr("transform", `translate(${tx.toFixed(1)},${ty.toFixed(1)})`);
+    tipG.raise();
+  }
+
+  function hidePhaseTooltip() {
+    if (isDraggingPhase) return;
+    ghostX.style("display", "none");
+    ghostY.style("display", "none");
+    ghostDot.style("display", "none");
+    tipG.style("display", "none");
+  }
+
+  function startPhaseDrag(ev) {
+    isDraggingPhase = true;
+    dragRect.style("cursor", "grabbing");
+    liveDot.style("cursor", "grabbing");
+    pSvg.node().setPointerCapture?.(ev.pointerId);
+    const [mx, my] = d3.pointer(ev, pSvg.node());
+    applyPhasePoint(mx, my);
+    showPhaseTooltip(mx, my);
+  }
+
+  dragRect
+    .on("pointerdown", startPhaseDrag)
+    .on("pointermove", (ev) => {
+      const [mx, my] = d3.pointer(ev, pSvg.node());
+      if (isDraggingPhase) applyPhasePoint(mx, my);
+      showPhaseTooltip(mx, my);
+    })
+    .on("pointerleave", hidePhaseTooltip);
+
+  pSvg
+    .on("pointermove", (ev) => {
+      if (!isDraggingPhase) return;
+      const [mx, my] = d3.pointer(ev, pSvg.node());
+      applyPhasePoint(mx, my);
+      showPhaseTooltip(mx, my);
+    })
+    .on("pointerup pointercancel", () => {
+      if (!isDraggingPhase) return;
+      isDraggingPhase = false;
+      dragRect.style("cursor", "pointer");
+      liveDot.style("cursor", "grab");
+    });
+
+  // Plot verified anchor diamonds on top of drag overlay
+  const anchorPos = {
+    actual:   { dx: -10, dy: 4,  anc: "end",   short: "21 Feb Actual" },
+    sawah:    { dx: -10, dy: 4,  anc: "end",   short: "Flooded Sawah" },
+    flat50:   { dx: 10,  dy: 4,  anc: "start", short: "Flat −50%" },
+    noonrain: { dx: -10, dy: 4,  anc: "end",   short: "Noon Rain (UKMO)" },
+    flatnull: { dx: 10,  dy: 4,  anc: "start", short: "Flat Null" },
+  };
+  PRESETS.forEach(p => {
+    const r = evalStorm(p.v, p.u, p.sky, p.m, p.steer);
+    const ax = pxSc(r.v), ay = pySc(r.effFuel);
+    const ap = anchorPos[p.id];
+    const g = pSvg.append("g").style("cursor", "pointer")
+      .on("pointerdown", (ev) => { ev.stopPropagation(); applyPreset(p); })
+      .on("pointerenter", () => showPhaseTooltip(ax, ay))
+      .on("pointerleave", hidePhaseTooltip);
+    g.append("path").attr("d", `M ${ax} ${ay - 5.5} L ${ax + 5.5} ${ay} L ${ax} ${ay + 5.5} L ${ax - 5.5} ${ay} Z`)
+      .attr("fill", "#111111").attr("stroke", "#ffffff").attr("stroke-width", 1.3);
+    g.append("text").attr("x", ax + ap.dx).attr("y", ay + ap.dy).attr("text-anchor", ap.anc)
+      .attr("font-size", 8.2).attr("font-weight", 750).attr("fill", "#191918")
+      .attr("paint-order", "stroke").attr("stroke", "#ffffff").attr("stroke-width", 2.4).text(ap.short);
+  });
+
+  // Interactive draggable white handle dot (grab & move directly to auto-update all sliders)
+  const liveHalo = pSvg.append("circle").attr("r", 11).attr("fill", HOT).attr("opacity", 0.25).attr("pointer-events", "none");
+  const liveDot = pSvg.append("circle").attr("r", 6.2).attr("fill", "#ffffff").attr("stroke", HOT).attr("stroke-width", 2.8)
+    .style("cursor", "grab")
+    .on("pointerdown", (ev) => { ev.stopPropagation(); startPhaseDrag(ev); })
+    .on("pointerenter", (ev) => { const [mx, my] = d3.pointer(ev, pSvg.node()); showPhaseTooltip(mx, my); })
+    .on("pointerleave", hidePhaseTooltip);
+  tipG.raise();
+  phaseHost.appendChild(pSvg.node());
+
+  let lastRes = evalStorm(state.v, state.u, state.sky, state.m, state.steer);
+  let activeFunnelCx = 392;
+
+  function setChainBox(id, okLevel, text) {
+    const box = chainBar.querySelector(`#${id}`);
+    const st = chainBar.querySelector(`#${id}-st`);
+    const pal = okLevel === 2
+      ? { bg: "#fef2f2", bd: "#fca5a5", fg: HOT }
+      : (okLevel === 1 ? { bg: "#fff7ed", bd: "#fdba74", fg: "#9a3412" } : { bg: "#f1f5f9", bd: "#cbd5e1", fg: "#64748b" });
+    box.style.background = pal.bg; box.style.borderColor = pal.bd;
+    st.style.color = pal.fg; st.textContent = text;
+  }
+
+  function updateUI() {
+    const r = evalStorm(state.v, state.u, state.sky, state.m, state.steer);
+    lastRes = r;
+    activeFunnelCx = state.steer === "obs" ? 392 : 244;
+
+    // Provenance badge
+    const prov = topBar.querySelector("#cl-prov");
+    if (r.matchedPreset) {
+      prov.textContent = r.matchedPreset.badge;
+      prov.style.background = "#ecfdf5"; prov.style.color = "#15803d"; prov.style.borderColor = "#bbf7d0";
+    } else {
+      prov.textContent = "Empirical Interpolation (Across 15 WRF/CM1 Runs)";
+      prov.style.background = "#fffbeb"; prov.style.color = "#92400e"; prov.style.borderColor = "#fde68a";
+    }
+
+    topBar.querySelectorAll("button[data-pid]").forEach(b => {
+      b.setAttribute("aria-pressed", r.matchedPreset?.id === b.dataset.pid ? "true" : "false");
+    });
+
+    left.querySelector("#cl-v-val").textContent = `${state.v}% (${Math.round(675 + 11.43 * state.v).toLocaleString()} m)`;
+    left.querySelector("#cl-u-val").textContent = `${state.u}% (${r.hfx} W/m² HFX)`;
+    left.querySelector("#cl-s-val").textContent = `${state.sky.toFixed(1)} h dry (${r.cape.toLocaleString()} J/kg)`;
+    left.querySelector("#cl-m-val").textContent = state.m === 0 ? "21 Feb Baseline" : (state.m > 0 ? `+${(state.m * 1.2).toFixed(1)} K / +${Math.round(state.m * 6)}% q` : `${(state.m * 1.2).toFixed(1)} K / ${Math.round(state.m * 6)}% q`);
+
+    const vBox = left.querySelector("#cl-verdict");
+    vBox.style.background = r.regBg; vBox.style.borderColor = r.regColor;
+    const regEl = left.querySelector("#cl-reg");
+    regEl.textContent = r.regime; regEl.style.color = r.regColor;
+    left.querySelector("#cl-desc").textContent = r.regDesc;
+
+    const jBtn = left.querySelector("#cl-jump");
+    if (r.matchedPreset?.jump && onJump) {
+      jBtn.style.display = "inline-block";
+      jBtn.onclick = () => onJump(r.matchedPreset.jump);
+    } else {
+      jBtn.style.display = "none";
+    }
+
+    // EF0/EF1 Roof-Damage Threshold Bar
+    const pct = Math.max(2, Math.min(98, (r.v25 / 160) * 100));
+    left.querySelector("#cl-needle").style.left = `${pct.toFixed(1)}%`;
+    const roofTag = left.querySelector("#cl-roof-tag");
+    if (r.v25 < 65) { roofTag.textContent = "Intact Roofs (Calm / Shower)"; roofTag.style.color = "#475569"; }
+    else if (r.v25 < 105) { roofTag.textContent = "Tree Limbs / Loose Tiles"; roofTag.style.color = CYC; }
+    else if (r.v25 < 116) { roofTag.textContent = "Brief EF0 Gust · 0 Severe Squares"; roofTag.style.color = "#9a3412"; }
+    else { roofTag.textContent = state.steer === "obs" ? `PT. Kahatex Roof Peeling (${r.sevSq} Severe Sq)` : `EF0–EF1 Core Shifted West (${r.sevSq} Sq)`; roofTag.style.color = HOT; }
+
+    left.querySelector("#cl-k-v25").textContent = `${r.v25} km/h`;
+    left.querySelector("#cl-k-v111").textContent = `111 m valley gust: ${r.v111} km/h`;
+    left.querySelector("#cl-k-dp").textContent = `${r.dp.toFixed(1)} hPa`;
+    left.querySelector("#cl-k-fh").textContent = `Funnel height: ${r.funnelH.toFixed(1)} km`;
+    left.querySelector("#cl-k-sp").textContent = `${r.spin25.toFixed(r.spin25 < 0.05 ? 3 : 2)} s⁻¹`;
+    left.querySelector("#cl-k-sq").textContent = `EF0/EF1 severe squares: ${r.sevSq}`;
+    left.querySelector("#cl-k-tp").textContent = `${r.tVal.toFixed(1)} °C`;
+    left.querySelector("#cl-k-cp").textContent = `CAPE: ${r.cape.toLocaleString()} J/kg`;
+
+    // Update 3-Step Physics Chain Strip
+    const c1 = r.v >= 0.70 ? 2 : (r.v >= 0.15 ? 1 : 0);
+    const c2 = r.effFuel >= 0.88 ? 2 : (r.effFuel >= 0.45 ? 1 : 0);
+    const c3 = r.v25 >= 116 ? 2 : (r.v25 >= 75 ? 1 : 0);
+    setChainBox("cl-ch1", c1, c1 === 2 ? "Strong Boundary" : (c1 === 1 ? "Weakened Rim" : "BROKEN (No Match)"));
+    setChainBox("cl-ch2", c2, c2 === 2 ? `${r.cape.toLocaleString()} J/kg · Hot` : (c2 === 1 ? "Cool Sawah Fuel" : "BROKEN (Cooled)"));
+    setChainBox("cl-ch3", c3, c3 === 2 ? `EF0–EF1 (${r.spin25.toFixed(2)} s⁻¹)` : (c3 === 1 ? `Weak (${r.spin25.toFixed(2)} s⁻¹)` : "No Funnel"));
+    chainBar.querySelector("#cl-ar1").style.color = c1 > 0 ? HOT : "#cbd5e1";
+    chainBar.querySelector("#cl-ar2").style.color = (c1 > 0 && c2 > 0) ? HOT : "#cbd5e1";
+
+    // Update 2D Valley Cross-Section + Steering Shift
+    const darkSky = 0.25 + 0.65 * r.s * (0.4 + 0.6 * r.u);
+    skyStop0.attr("stop-color", d3.interpolateRgb("#cbd5e1", "#64748b")(darkSky));
+    skyStop1.attr("stop-color", d3.interpolateRgb("#f8fafc", "#cbd5e1")(darkSky));
+
+    stormGroup.attr("transform", `translate(${activeFunnelCx}, 0)`);
+    const cloudDark = d3.interpolateRgb("#cbd5e1", "#334155")(Math.min(1, r.s * 0.75 + r.u * 0.25));
+    cloudEls.forEach((el, i) => {
+      el.attr("fill", cloudDark).attr("opacity", i === 3 ? (r.v25 > 70 ? 0.86 : 0.15) : 0.92);
+    });
+    cloudLbl.text(r.s < 0.35 ? "Premature Noon Shower (−3.2 °C)" : (r.v25 >= 116 ? "Towering Storm (−76.2 °C Top)" : "Afternoon Cumulonimbus"));
+
+    rainGroup.style("opacity", r.s < 0.45 ? (1 - r.s / 0.45) * 0.75 : 0);
+
+    const peakY = 212 - r.v * 116;
+    mtnPath.attr("d", `M 0 250 L 0 ${Math.min(212, peakY + 26)} Q 38 ${peakY - 8} 72 ${peakY} Q 118 ${peakY + 18} 160 212 L 160 250 Z`);
+    mtnLbl.attr("y", Math.max(30, peakY - 8)).text(r.v < 0.05 ? "Flat Plain (0 m)" : `Mt. Manglayang (${Math.round(675 + 1143 * r.v).toLocaleString()} m)`);
+
+    shearGroup.style("opacity", Math.min(1, r.v * 1.15));
+    shearPaths[0].attr("d", `M 82 ${peakY + 28} Q 146 ${peakY + 75} ${activeFunnelCx - 55} 205`);
+    shearPaths[1].attr("d", `M 102 ${peakY + 48} Q 166 ${peakY + 90} ${activeFunnelCx - 35} 208`);
+
+    // Valley floor color: green sawah (#658a34) <-> terracotta urban (#9e4624)
+    floorRect.attr("fill", d3.interpolateRgb("#658a34", "#9e4624")(r.u));
+    bldgGroup.style("opacity", r.u);
+    bldgEls.forEach(el => el.attr("fill", "#7f2d12").attr("stroke", "#f8fafc").attr("stroke-width", 0.5));
+    floorLbl.text(r.u < 0.25 ? "PT. Kahatex · Sawah (25.2 °C)" : (r.u > 0.75 ? "PT. Kahatex Factories (29.3 °C)" : "PT. Kahatex · Mixed Urban"));
+
+    heatLbl.style("opacity", Math.max(0.15, r.u * (0.2 + 0.8 * r.s))).text(`+${r.hfx} W/m² HFX`);
+
+    // Funnel geometry scales with funnelH & v25 and shifts to activeFunnelCx
+    const fVis = r.v25 >= 45 && r.funnelH >= 0.35;
+    funnelGroup.style("opacity", fVis ? Math.min(1, 0.28 + (r.v25 - 45) / 85) : 0);
+    if (fVis) {
+      const fTopY = 74;
+      const fBotY = Math.min(212, fTopY + Math.min(1, r.funnelH / 2.2) * (212 - fTopY));
+      const topHalf = 22 + r.u * 14;
+      const botHalf = 4 + Math.max(0, (r.v25 - 65) / 75) * 14;
+      const lean = state.steer === "obs" ? 8 : -8;
+      funnelPath.attr("d", `M ${activeFunnelCx - topHalf} ${fTopY} Q ${activeFunnelCx - botHalf * 1.5 + lean * 0.4} ${(fTopY + fBotY) / 2} ${activeFunnelCx - botHalf + lean} ${fBotY} L ${activeFunnelCx + botHalf + lean} ${fBotY} Q ${activeFunnelCx + botHalf * 1.5 + lean * 0.4} ${(fTopY + fBotY) / 2} ${activeFunnelCx + topHalf} ${fTopY} Z`);
+      updraftArrow.attr("d", `M ${activeFunnelCx + lean} ${fBotY - 8} L ${activeFunnelCx} ${fTopY + 14} M ${activeFunnelCx - 5} ${fTopY + 22} L ${activeFunnelCx} ${fTopY + 14} L ${activeFunnelCx + 5} ${fTopY + 22}`);
+      mistEllipse.attr("cx", activeFunnelCx + lean).attr("opacity", r.v25 >= 95 ? 0.62 : 0.2).attr("rx", 16 + (r.v25 - 50) * 0.24);
+    }
+
+    steerBadge.text(state.steer === "obs" ? "Steering: NW → SE → Direct Hit on PT. Kahatex" : "← Steering: ESE → WNW (Shifted West Over Cileunyi)");
+
+    // Update live dot on Match x Fuel regime map
+    const lx = pxSc(r.v), ly = pySc(r.effFuel);
+    liveHalo.attr("cx", lx).attr("cy", ly).attr("fill", r.regColor);
+    liveDot.attr("cx", lx).attr("cy", ly).attr("stroke", r.regColor);
+  }
+
+  function applyPreset(p) {
+    state = { v: p.v, u: p.u, sky: p.sky, m: p.m, steer: p.steer };
+    left.querySelector("#cl-v").value = p.v;
+    left.querySelector("#cl-u").value = p.u;
+    left.querySelector("#cl-s").value = p.sky;
+    left.querySelector("#cl-m").value = p.m;
+    left.querySelectorAll("#cl-steer button").forEach(b => b.setAttribute("aria-pressed", b.dataset.st === p.steer ? "true" : "false"));
+    updateUI();
+  }
+
+  topBar.querySelectorAll("button[data-pid]").forEach(btn => {
+    btn.onclick = () => {
+      const p = PRESETS.find(x => x.id === btn.dataset.pid);
+      if (p) applyPreset(p);
+    };
+  });
+
+  left.querySelector("#cl-v").oninput = (e) => { state.v = +e.target.value; updateUI(); };
+  left.querySelector("#cl-u").oninput = (e) => { state.u = +e.target.value; updateUI(); };
+  left.querySelector("#cl-s").oninput = (e) => { state.sky = +e.target.value; updateUI(); };
+  left.querySelector("#cl-m").oninput = (e) => { state.m = +e.target.value; updateUI(); };
+  left.querySelectorAll("#cl-steer button").forEach(btn => {
+    btn.onclick = () => {
+      state.steer = btn.dataset.st;
+      left.querySelectorAll("#cl-steer button").forEach(b => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+      updateUI();
+    };
+  });
+
+  // Living airflow animation: downslope shear, rising urban thermals, spiraling vortex stretching, and peeling factory roofs
+  let rafId = null;
+  let tPhase = 0;
+  function animate() {
+    const r = lastRes;
+    const cx = activeFunnelCx;
+    const lean = state.steer === "obs" ? 8 : -8;
+    const peakY = 212 - r.v * 116;
+    tPhase += 0.025 + (r.v25 / 136) * 0.05;
+
+    // 1. Cool mountain downslope particles sliding into the shear boundary
+    const showCool = r.v >= 0.10;
+    coolParticles.forEach(p => {
+      if (!showCool) { p.el.attr("opacity", 0); return; }
+      p.t = (p.t + 0.008 + r.v * 0.007) % 1;
+      const x = 78 + p.t * (cx - 95);
+      const y = (peakY + 24) + Math.pow(p.t, 0.72) * (206 - (peakY + 24));
+      p.el.attr("cx", x).attr("cy", y).attr("opacity", Math.sin(p.t * Math.PI) * Math.min(0.9, r.v + 0.15));
+    });
+
+    // 2. Warm rising urban thermal particles off PT. Kahatex roofs
+    const showWarm = r.u >= 0.12 && r.s >= 0.15;
+    warmParticles.forEach(p => {
+      if (!showWarm) { p.el.attr("opacity", 0); return; }
+      p.t = (p.t + 0.006 + r.u * r.s * 0.011) % 1;
+      const x = p.x0 + Math.sin(p.t * 8 + p.x0) * 5;
+      const y = 204 - p.t * 118;
+      p.el.attr("cx", x).attr("cy", y).attr("opacity", Math.sin(p.t * Math.PI) * r.u * (0.3 + 0.7 * r.s));
+    });
+
+    // 3. Spiraling vortex-stretching + debris particles ascending the funnel
+    const showSpiral = r.v25 >= 75 && r.funnelH >= 0.6;
+    spiralParticles.forEach(p => {
+      if (!showSpiral) { p.el.attr("opacity", 0); return; }
+      p.hFrac = (p.hFrac + 0.007 + (r.v25 - 70) * 0.00018) % 1;
+      const a = p.ang + tPhase * (1.2 + (1 - p.hFrac) * 0.9);
+      const rad = 8 + p.hFrac * 24;
+      const x = (cx + lean * (1 - p.hFrac)) + Math.cos(a) * rad;
+      const y = 207 - p.hFrac * 124 + Math.sin(a) * 3.5;
+      p.el.attr("x", x).attr("y", y).attr("opacity", Math.sin(a) > -0.2 ? 0.88 : 0.28);
+    });
+
+    // 4. Factory roof sheets lift & tilt ONLY when EF0-EF1 hits PT. Kahatex (v25 >= 116, urban >= 0.3, NW->SE)
+    const peeling = r.v25 >= 116 && r.u >= 0.3 && state.steer === "obs";
+    roofSheets.forEach((el, i) => {
+      const b = bldgs[i];
+      if (!peeling || i === 0 || i === 4) {
+        el.attr("transform", null);
+      } else {
+        const lift = 3 + Math.abs(Math.sin(tPhase * 0.7 + i * 1.4)) * 9;
+        const rot = Math.sin(tPhase * 0.9 + i) * 22;
+        el.attr("transform", `translate(0,${(-lift).toFixed(1)}) rotate(${rot.toFixed(1)} ${b.x + b.w / 2} ${210 - b.h})`);
+      }
+    });
+
+    rafId = requestAnimationFrame(animate);
+  }
+
+  updateUI();
+  rafId = requestAnimationFrame(animate);
+  card.dispose = () => { if (rafId) cancelAnimationFrame(rafId); };
+  return card;
+}

@@ -21,6 +21,7 @@ import {
   createWeatherNext3EnsembleChart,
   createPublicScenarioTrackMap,
   createPublicScenarioTimelineChart,
+  createConditionLab,
 } from "./components/d3Charts.js";
 
 const terrainData = await FileAttachment("data/basin_terrain.json").json();
@@ -120,6 +121,7 @@ const plateUrls = {
     <a href="#sec-timeline">3 · Sky &amp; Forecast Spread</a>
     <a href="#sec-zoom">4 · Zooming In 40×</a>
     <a href="#sec-lab">5 · Volcanoes vs. Factories</a>
+    <a href="#sec-condition-lab">Condition Lab</a>
     <a href="#sec-proof">6 · Proof From Space</a>
     <a href="#sec-voices">7 · BMKG, BRIN, IPB &amp; ITB</a>
   </p>
@@ -510,6 +512,22 @@ document.querySelectorAll("#scenario-sync-bar .ss-pill").forEach(btn => {
       const target = document.getElementById("sec-cube");
       if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
     })}
+  </div>
+
+  <div style="margin-top:1.5rem;" id="sec-condition-lab">
+    <h3 style="margin:0 0 0.35rem;font-size:1.12rem;font-weight:700;color:#191918;">Interactive Condition Lab: What Combination Triggers a <em>Puting Beliung</em>?</h3>
+    <p class="chap-lead" style="margin-bottom:0.8rem;">
+      Drag the four physical levers below (or snap directly to any completed WRF / CM1 experiment) to see how <strong>volcanic shear (the match)</strong>, <strong>urban roof heat (the fuel)</strong>, and <strong>pre-storm clear skies (the CAPE battery)</strong> multiply together to decide whether East Bandung gets an ordinary shower, a brief eddy, or an EF0 to EF1 funnel.
+    </p>
+    ${(() => {
+      const lab = createConditionLab((st) => {
+        explorer.jumpToState(st);
+        const target = document.getElementById("sec-cube");
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      invalidation.then(() => lab.dispose && lab.dispose());
+      return lab;
+    })()}
   </div>
 </section>
 
