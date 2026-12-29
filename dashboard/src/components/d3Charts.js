@@ -3071,6 +3071,11 @@ export function createConditionLab(onJump) {
   card.className = "ed-card";
   card.style.padding = "1.1rem 1.25rem";
 
+  // Clear upfront scientific scope note (simulation-anchored, not live browser CFD)
+  const scopeNote = document.createElement("div");
+  scopeNote.style.cssText = `font-size:0.77rem;color:#3d3b36;line-height:1.48;padding:0.52rem 0.78rem;margin-bottom:0.8rem;border-radius:6px;background:#f5f4ee;border:1px solid #dfded6;border-left:3px solid ${CYC};`;
+  scopeNote.innerHTML = `<strong>Scientific Scope (Simulation-Anchored, Not Live CFD):</strong> A browser cannot solve 3D Navier–Stokes equations in real time. Instead of a toy formula, every curve here is calibrated to the 15+ completed <strong>WRF (1 km / 111 m)</strong> and <strong>CM1 (100 m / 25 m)</strong> runs in this study. Clicking any <strong>preset button</strong> or <strong>black diamond</strong> (<span style="color:#15803d;font-weight:700;">green badge</span>) shows exact simulation outputs; dragging sliders or the white dot between them (<span style="color:#92400e;font-weight:700;">amber badge</span>) interpolates smoothly across those completed runs for physical intuition.`;
+
   // Top preset bar + provenance badge
   const topBar = document.createElement("div");
   topBar.style.cssText = "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;padding-bottom:0.75rem;margin-bottom:0.85rem;border-bottom:1px solid #dfded6;";
@@ -3207,13 +3212,10 @@ export function createConditionLab(onJump) {
 
   const sceneHost = document.createElement("div");
   const phaseHost = document.createElement("div");
-  const disclaimer = document.createElement("div");
-  disclaimer.style.cssText = "font-size:0.72rem;color:#62605b;line-height:1.45;padding:0.42rem 0.65rem;border-radius:6px;background:#f4f3ed;border:1px solid #dfded6;";
-  disclaimer.innerHTML = "<strong>How this lab works:</strong> Presets marked <b>Verified Run</b> display exact outputs from the completed WRF (1 km / 111 m) and CM1 (100 m / 25 m) Navier–Stokes simulations. Drag sliders or drag directly on the regime map to explore the empirical response surface (not a live browser CFD solver).";
-  right.append(chainBar, sceneHost, phaseHost, disclaimer);
+  right.append(chainBar, sceneHost, phaseHost);
 
   grid.append(left, right);
-  card.append(topBar, grid);
+  card.append(scopeNote, topBar, grid);
 
   // Build reusable animated 2D Valley & Funnel Cross-Section SVG with living airflow particles + steering shift
   const SW = 540, SH = 250;
@@ -3526,7 +3528,7 @@ export function createConditionLab(onJump) {
       prov.textContent = r.matchedPreset.badge;
       prov.style.background = "#ecfdf5"; prov.style.color = "#15803d"; prov.style.borderColor = "#bbf7d0";
     } else {
-      prov.textContent = "Empirical Interpolation (Across 15 WRF/CM1 Runs)";
+      prov.textContent = "Interpolated Across WRF/CM1 Runs · Not Live CFD";
       prov.style.background = "#fffbeb"; prov.style.color = "#92400e"; prov.style.borderColor = "#fde68a";
     }
 
