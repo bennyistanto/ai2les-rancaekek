@@ -3006,11 +3006,11 @@ export function createPublicScenarioTimelineChart(wrfCubeInput, onJump) {
 // ============================================================================
 export function createConditionLab(onJump) {
   const PRESETS = [
-    { id: "actual",    label: "21 Feb Actual (Real World)",       v: 100, u: 100, sky: 5.0, m: 0.0,  steer: "obs",  jump: { mode: "cm1", scenario: "ctrl", tMin: 13 },        badge: "Verified Run · CM1 25 m CTRL + WRF 111 m" },
-    { id: "sawah",     label: "Flooded Rice Paddies",             v: 100, u: 0,   sky: 5.0, m: 0.0,  steer: "era5", jump: { mode: "cm1", scenario: "coolsawah", tMin: 13 },   badge: "Verified Run · CM1 COOL-SAWAH + Full-Day WRF" },
-    { id: "flat50",    label: "Flattened Volcanoes (−50%)",       v: 50,  u: 100, sky: 5.0, m: 0.0,  steer: "era5", jump: { mode: "wrf", scenario: "flatcaldera", tMin: 38 }, badge: "Verified Run · WRF SMOOTHED-CALDERA (−34% Spin)" },
-    { id: "noonrain",  label: "Noon Rain (UKMO −3.2 °C)",         v: 100, u: 100, sky: 0.0, m: 0.0,  steer: "era5", jump: null,                                               badge: "Calibrated · UKMO 10 km Early Rain (−3.2 °C)" },
-    { id: "flatnull",  label: "Flat Plain Null (No Match)",       v: 0,   u: 100, sky: 5.0, m: 0.0,  steer: "era5", jump: null,                                               badge: "Verified Run · CM1 NO-BOUNDARY (−99.9% Spin)" },
+    { id: "actual",    label: "21 Feb Actual (Real World)",       v: 100, u: 100, sky: 5.0, m: 0.0, jump: { mode: "cm1", scenario: "ctrl", tMin: 13 },        badge: "Verified Run · CM1 25 m CTRL + WRF 111 m" },
+    { id: "sawah",     label: "Flooded Rice Paddies",             v: 100, u: 0,   sky: 5.0, m: 0.0, jump: { mode: "cm1", scenario: "coolsawah", tMin: 13 },   badge: "Verified Run · CM1 COOL-SAWAH + Full-Day WRF" },
+    { id: "flat50",    label: "Flattened Volcanoes (−50%)",       v: 50,  u: 100, sky: 5.0, m: 0.0, jump: { mode: "wrf", scenario: "flatcaldera", tMin: 38 }, badge: "Verified Run · WRF SMOOTHED-CALDERA (−34% Spin)" },
+    { id: "noonrain",  label: "Noon Rain (UKMO −3.2 °C)",         v: 100, u: 100, sky: 0.0, m: 0.0, jump: null,                                               badge: "Calibrated · UKMO 10 km Early Rain (−3.2 °C)" },
+    { id: "flatnull",  label: "Flat Plain Null (No Match)",       v: 0,   u: 100, sky: 5.0, m: 0.0, jump: null,                                               badge: "Verified Run · CM1 NO-BOUNDARY (−99.9% Spin)" },
   ];
 
   // Empirical response surface anchored exactly to our verified WRF (1 km / 111 m) & CM1 (100 m / 25 m) runs
@@ -3254,10 +3254,10 @@ export function createConditionLab(onJump) {
     .attr("font-size", 8.8).attr("font-weight", 750).attr("fill", "#f8fafc")
     .attr("paint-order", "stroke").attr("stroke", "#1e293b").attr("stroke-width", 2.2);
 
-  // Noon rain curtain (visible when skyH < 2.2 h)
-  const rainGroup = sSvg.append("g");
-  d3.range(16).map(i => rainGroup.append("line")
-    .attr("x1", 195 + i * 18).attr("x2", 189 + i * 18).attr("y1", 72).attr("y2", 210)
+  // Noon rain curtain (attached to stormGroup so it shifts cleanly with 700 hPa steering)
+  const rainGroup = stormGroup.append("g");
+  d3.range(15).map(i => rainGroup.append("line")
+    .attr("x1", -112 + i * 16).attr("x2", -118 + i * 16).attr("y1", 72).attr("y2", 210)
     .attr("stroke", "#3b82f6").attr("stroke-width", 1.3).attr("stroke-dasharray", "5,6"));
 
   // Volcanic rim silhouette (left side) + downslope shear wind path
@@ -3290,8 +3290,8 @@ export function createConditionLab(onJump) {
     .attr("font-size", 8.2).attr("font-weight", 700).attr("fill", HOT)
     .attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 2.2);
 
-  // Rotating Puting Beliung Funnel + Updraft Core Arrow + Mist Skirt (positioned at funnelCx)
-  const funnelGroup = sSvg.append("g");
+  // Rotating Puting Beliung Funnel + Updraft Core Arrow + Mist Skirt (slides smoothly with stormGroup)
+  const funnelGroup = sSvg.append("g").style("transition", "transform 0.35s ease");
   const funnelPath = funnelGroup.append("path").attr("fill", "url(#cl-fun-grad)");
   const updraftArrow = funnelGroup.append("path").attr("fill", "none").attr("stroke", "#f59e0b").attr("stroke-width", 2.0).attr("stroke-dasharray", "4,3").attr("opacity", 0.78);
   const mistEllipse = funnelGroup.append("ellipse").attr("cy", 210).attr("rx", 32).attr("ry", 6.5).attr("fill", "#cbd5e1").attr("opacity", 0.55);
@@ -3381,20 +3381,12 @@ export function createConditionLab(onJump) {
 
   function applyPhasePoint(mx, my) {
     const nxt = phasePointToState(mx, my);
-    state.v = nxt.v;
-    state.u = nxt.u;
-    state.sky = nxt.sky;
-    state.m = nxt.m;
-    left.querySelector("#cl-v").value = state.v;
-    left.querySelector("#cl-u").value = state.u;
-    left.querySelector("#cl-s").value = state.sky;
-    left.querySelector("#cl-m").value = state.m;
-    updateUI();
+    setState({ v: nxt.v, u: nxt.u, sky: nxt.sky, m: nxt.m });
   }
 
   let isDraggingPhase = false;
   const dragRect = pSvg.append("rect")
-    .attr("x", pm.l).attr("y", pm.t).attr("width", PW - pm.l - pm.r).attr("height", PH - pm.t - pm.b)
+    .attr("x", pm.l - 14).attr("y", pm.t - 10).attr("width", PW - pm.l - pm.r + 28).attr("height", PH - pm.t - pm.b + 20)
     .attr("fill", "transparent").style("cursor", "pointer");
 
   // Hover ghost crosshair + floating tooltip above cursor (hover previews only; click/drag applies to sliders)
@@ -3407,19 +3399,25 @@ export function createConditionLab(onJump) {
   const tipLine1 = tipG.append("text").attr("x", 8).attr("y", 13).attr("font-size", 8.2).attr("font-weight", 750).attr("fill", "#ffffff");
   const tipLine2 = tipG.append("text").attr("x", 8).attr("y", 24).attr("font-size", 7.4).attr("font-weight", 500).attr("fill", "#e2e8f0");
 
-  function showPhaseTooltip(mx, my) {
+  function showPhaseTooltip(mx, my, presetOverride = null) {
     const cx = Math.max(pm.l, Math.min(PW - pm.r, mx));
     const cy = Math.max(pm.t, Math.min(PH - pm.b, my));
-    const nxt = phasePointToState(cx, cy);
+    const nxt = presetOverride
+      ? { v: presetOverride.v, u: presetOverride.u, sky: presetOverride.sky, m: presetOverride.m }
+      : phasePointToState(cx, cy);
     const pr = evalStorm(nxt.v, nxt.u, nxt.sky, nxt.m, state.steer);
     ghostX.style("display", null).attr("x1", cx).attr("x2", cx);
     ghostY.style("display", null).attr("y1", cy).attr("y2", cy);
     ghostDot.style("display", null).attr("cx", cx).attr("cy", cy);
 
     const shortReg = pr.v25 < 30 ? "No Whirlwind" : (pr.v25 < 75 ? "Ordinary Shower" : (pr.v25 < 116 ? "Weak Puting Beliung" : (pr.v25 >= 138 ? "Strong EF1" : "Severe EF0–EF1")));
-    const moistStr = nxt.m > 0 ? ` · Warm+Moist +${(nxt.m * 1.2).toFixed(1)} K` : "";
+    const moistStr = nxt.m > 0 ? ` · Warm+Moist +${(nxt.m * 1.2).toFixed(1)} K` : (nxt.m < 0 ? ` · Cool+Dry ${(nxt.m * 1.2).toFixed(1)} K` : "");
     tipLine1.text(`Match ${nxt.v}% · Fuel ${Math.round(pr.effFuel * 100)}% → ${pr.v25} km/h (${shortReg})`);
-    tipLine2.text(isDraggingPhase ? `Dragging · Urban ${nxt.u}% · Clear Sky ${nxt.sky.toFixed(1)} h${moistStr} · ${pr.dp.toFixed(1)} hPa` : `Urban ${nxt.u}% · Clear Sky ${nxt.sky.toFixed(1)} h${moistStr} · Click or drag dot to apply`);
+    tipLine2.text(presetOverride
+      ? `${presetOverride.label} · Urban ${nxt.u}% · Clear Sky ${nxt.sky.toFixed(1)} h · Click to snap`
+      : (isDraggingPhase
+        ? `Dragging · Urban ${nxt.u}% · Clear Sky ${nxt.sky.toFixed(1)} h${moistStr} · ${pr.dp.toFixed(1)} hPa`
+        : `Urban ${nxt.u}% · Clear Sky ${nxt.sky.toFixed(1)} h${moistStr} · Click or drag dot to apply`));
 
     const bw = Math.max(210, Math.max(tipLine1.node().getComputedTextLength(), tipLine2.node().getComputedTextLength()) + 16);
     const bh = 31;
@@ -3480,13 +3478,14 @@ export function createConditionLab(onJump) {
     flatnull: { dx: 10,  dy: 4,  anc: "start", short: "Flat Null" },
   };
   PRESETS.forEach(p => {
-    const r = evalStorm(p.v, p.u, p.sky, p.m, p.steer);
+    const r = evalStorm(p.v, p.u, p.sky, p.m, "obs");
     const ax = pxSc(r.v), ay = pySc(r.effFuel);
     const ap = anchorPos[p.id];
     const g = pSvg.append("g").style("cursor", "pointer")
-      .on("pointerdown", (ev) => { ev.stopPropagation(); applyPreset(p); })
-      .on("pointerenter", () => showPhaseTooltip(ax, ay))
+      .on("pointerdown", (ev) => { ev.stopPropagation(); setState({ v: p.v, u: p.u, sky: p.sky, m: p.m }); })
+      .on("pointerenter", () => showPhaseTooltip(ax, ay, p))
       .on("pointerleave", hidePhaseTooltip);
+    g.append("circle").attr("cx", ax).attr("cy", ay).attr("r", 12).attr("fill", "transparent");
     g.append("path").attr("d", `M ${ax} ${ay - 5.5} L ${ax + 5.5} ${ay} L ${ax} ${ay + 5.5} L ${ax - 5.5} ${ay} Z`)
       .attr("fill", "#111111").attr("stroke", "#ffffff").attr("stroke-width", 1.3);
     g.append("text").attr("x", ax + ap.dx).attr("y", ay + ap.dy).attr("text-anchor", ap.anc)
@@ -3525,7 +3524,9 @@ export function createConditionLab(onJump) {
     // Provenance badge
     const prov = topBar.querySelector("#cl-prov");
     if (r.matchedPreset) {
-      prov.textContent = r.matchedPreset.badge;
+      prov.textContent = (r.matchedPreset.id === "actual" && state.steer === "era5")
+        ? "Verified Run · WRF Free-Running ERA5 (ESE → WNW)"
+        : r.matchedPreset.badge;
       prov.style.background = "#ecfdf5"; prov.style.color = "#15803d"; prov.style.borderColor = "#bbf7d0";
     } else {
       prov.textContent = "Interpolated Across WRF/CM1 Runs · Not Live CFD";
@@ -3534,6 +3535,9 @@ export function createConditionLab(onJump) {
 
     topBar.querySelectorAll("button[data-pid]").forEach(b => {
       b.setAttribute("aria-pressed", r.matchedPreset?.id === b.dataset.pid ? "true" : "false");
+    });
+    left.querySelectorAll("#cl-steer button").forEach(b => {
+      b.setAttribute("aria-pressed", b.dataset.st === state.steer ? "true" : "false");
     });
 
     left.querySelector("#cl-v-val").textContent = `${state.v}% (${Math.round(675 + 11.43 * state.v).toLocaleString()} m)`;
@@ -3548,9 +3552,12 @@ export function createConditionLab(onJump) {
     left.querySelector("#cl-desc").textContent = r.regDesc;
 
     const jBtn = left.querySelector("#cl-jump");
-    if (r.matchedPreset?.jump && onJump) {
+    const activeJump = (r.matchedPreset?.id === "actual" && state.steer === "era5")
+      ? { mode: "wrf", scenario: "ctrl", tMin: 38 }
+      : r.matchedPreset?.jump;
+    if (activeJump && onJump) {
       jBtn.style.display = "inline-block";
-      jBtn.onclick = () => onJump(r.matchedPreset.jump);
+      jBtn.onclick = () => onJump(activeJump);
     } else {
       jBtn.style.display = "none";
     }
@@ -3616,7 +3623,8 @@ export function createConditionLab(onJump) {
 
     heatLbl.style("opacity", Math.max(0.15, r.u * (0.2 + 0.8 * r.s))).text(`+${r.hfx} W/m² HFX`);
 
-    // Funnel geometry scales with funnelH & v25 and shifts to activeFunnelCx
+    // Funnel geometry scales with funnelH & v25 and slides smoothly inside funnelGroup
+    funnelGroup.attr("transform", `translate(${activeFunnelCx}, 0)`);
     const fVis = r.v25 >= 45 && r.funnelH >= 0.35;
     funnelGroup.style("opacity", fVis ? Math.min(1, 0.28 + (r.v25 - 45) / 85) : 0);
     if (fVis) {
@@ -3625,9 +3633,9 @@ export function createConditionLab(onJump) {
       const topHalf = 22 + r.u * 14;
       const botHalf = 4 + Math.max(0, (r.v25 - 65) / 75) * 14;
       const lean = state.steer === "obs" ? 8 : -8;
-      funnelPath.attr("d", `M ${activeFunnelCx - topHalf} ${fTopY} Q ${activeFunnelCx - botHalf * 1.5 + lean * 0.4} ${(fTopY + fBotY) / 2} ${activeFunnelCx - botHalf + lean} ${fBotY} L ${activeFunnelCx + botHalf + lean} ${fBotY} Q ${activeFunnelCx + botHalf * 1.5 + lean * 0.4} ${(fTopY + fBotY) / 2} ${activeFunnelCx + topHalf} ${fTopY} Z`);
-      updraftArrow.attr("d", `M ${activeFunnelCx + lean} ${fBotY - 8} L ${activeFunnelCx} ${fTopY + 14} M ${activeFunnelCx - 5} ${fTopY + 22} L ${activeFunnelCx} ${fTopY + 14} L ${activeFunnelCx + 5} ${fTopY + 22}`);
-      mistEllipse.attr("cx", activeFunnelCx + lean).attr("opacity", r.v25 >= 95 ? 0.62 : 0.2).attr("rx", 16 + (r.v25 - 50) * 0.24);
+      funnelPath.attr("d", `M ${-topHalf} ${fTopY} Q ${-botHalf * 1.5 + lean * 0.4} ${(fTopY + fBotY) / 2} ${-botHalf + lean} ${fBotY} L ${botHalf + lean} ${fBotY} Q ${botHalf * 1.5 + lean * 0.4} ${(fTopY + fBotY) / 2} ${topHalf} ${fTopY} Z`);
+      updraftArrow.attr("d", `M ${lean} ${fBotY - 8} L 0 ${fTopY + 14} M -5 ${fTopY + 22} L 0 ${fTopY + 14} L 5 ${fTopY + 22}`);
+      mistEllipse.attr("cx", lean).attr("opacity", r.v25 >= 95 ? 0.62 : 0.2).attr("rx", 16 + (r.v25 - 50) * 0.24);
     }
 
     steerBadge.text(state.steer === "obs" ? "Steering: NW → SE → Direct Hit on PT. Kahatex" : "← Steering: ESE → WNW (Shifted West Over Cileunyi)");
@@ -3638,33 +3646,29 @@ export function createConditionLab(onJump) {
     liveDot.attr("cx", lx).attr("cy", ly).attr("stroke", r.regColor);
   }
 
-  function applyPreset(p) {
-    state = { v: p.v, u: p.u, sky: p.sky, m: p.m, steer: p.steer };
-    left.querySelector("#cl-v").value = p.v;
-    left.querySelector("#cl-u").value = p.u;
-    left.querySelector("#cl-s").value = p.sky;
-    left.querySelector("#cl-m").value = p.m;
-    left.querySelectorAll("#cl-steer button").forEach(b => b.setAttribute("aria-pressed", b.dataset.st === p.steer ? "true" : "false"));
+  // Single deterministic state-update entry point (all presets, sliders, 2D map, and steering route here)
+  function setState(patch) {
+    state = { ...state, ...patch };
+    left.querySelector("#cl-v").value = state.v;
+    left.querySelector("#cl-u").value = state.u;
+    left.querySelector("#cl-s").value = state.sky;
+    left.querySelector("#cl-m").value = state.m;
     updateUI();
   }
 
   topBar.querySelectorAll("button[data-pid]").forEach(btn => {
     btn.onclick = () => {
       const p = PRESETS.find(x => x.id === btn.dataset.pid);
-      if (p) applyPreset(p);
+      if (p) setState({ v: p.v, u: p.u, sky: p.sky, m: p.m });
     };
   });
 
-  left.querySelector("#cl-v").oninput = (e) => { state.v = +e.target.value; updateUI(); };
-  left.querySelector("#cl-u").oninput = (e) => { state.u = +e.target.value; updateUI(); };
-  left.querySelector("#cl-s").oninput = (e) => { state.sky = +e.target.value; updateUI(); };
-  left.querySelector("#cl-m").oninput = (e) => { state.m = +e.target.value; updateUI(); };
+  left.querySelector("#cl-v").oninput = (e) => setState({ v: +e.target.value });
+  left.querySelector("#cl-u").oninput = (e) => setState({ u: +e.target.value });
+  left.querySelector("#cl-s").oninput = (e) => setState({ sky: +e.target.value });
+  left.querySelector("#cl-m").oninput = (e) => setState({ m: +e.target.value });
   left.querySelectorAll("#cl-steer button").forEach(btn => {
-    btn.onclick = () => {
-      state.steer = btn.dataset.st;
-      left.querySelectorAll("#cl-steer button").forEach(b => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
-      updateUI();
-    };
+    btn.onclick = () => setState({ steer: btn.dataset.st });
   });
 
   // Living airflow animation: downslope shear, rising urban thermals, spiraling vortex stretching, and peeling factory roofs
