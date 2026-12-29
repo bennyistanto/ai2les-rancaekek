@@ -3022,18 +3022,19 @@ export function createConditionLab(onJump) {
 
     const match = Math.pow(v, 0.72);
     const skyFactor = Math.pow(0.22 + 0.78 * s, 1.35);
-    const moistFactor = 1 + 0.10 * m;
-    // Exact normalized buoyancy factor matching v25 = 18 + match * effFuel * 118 so regime colors match verdict 100%
-    const effFuel = Math.max(0, Math.min(1, skyFactor * moistFactor * (94 + 24 * u) / 118));
+    // Calibrated to the 4-member WRF inflow perturbation ensemble (ens_cool_dry cut peak updraft -40%: 30.9 -> 18.5 m/s)
+    const moistFactor = m < 0 ? (1 + 0.34 * m) : (1 + 0.16 * m);
+    // Exact normalized buoyancy factor matching v25 = 18 + match * effFuel * 118 (allows up to 116% in Warm & Moist)
+    const effFuel = Math.max(0, Math.min(1.18, skyFactor * moistFactor * (94 + 24 * u) / 118));
 
-    const tVal = 25.2 + 4.1 * u - 3.2 * (1 - s) + 0.9 * m;
+    const tVal = 25.2 + 4.1 * u - 3.2 * (1 - s) + 1.2 * m;
     const hfx = Math.round(102 + 201 * u * (0.15 + 0.85 * s));
-    const cape = Math.max(400, Math.round(3022 * (0.52 + 0.48 * s) * (0.76 + 0.24 * u) * (1 + 0.14 * m)));
+    const cape = Math.max(400, Math.round(3022 * (0.52 + 0.48 * s) * (0.76 + 0.24 * u) * (1 + (m < 0 ? 0.38 : 0.24) * m)));
     const v25 = Math.round(18 + match * skyFactor * moistFactor * (94 + 24 * u));
     const v111 = Math.round(18 + match * skyFactor * moistFactor * (17 + 40 * u));
     const dp = -(1.4 + match * skyFactor * moistFactor * (10.3 + 3.5 * u));
     const spin25 = 0.003 + Math.pow(match, 1.4) * Math.pow(skyFactor, 1.3) * moistFactor * (2.011 + 2.444 * Math.pow(u, 1.15));
-    const funnelH = match * skyFactor * (1.8 + 1.1 * u) * (1 + 0.06 * m);
+    const funnelH = match * skyFactor * (1.8 + 1.1 * u) * (1 + (m < 0 ? 0.28 : 0.14) * m);
     const sevSq = v25 <= 113 ? 0 : Math.min(28, Math.round(20 * Math.pow((v25 - 112) / 24, 1.35)));
 
     let regime, regColor, regBg, regDesc;
@@ -3048,13 +3049,13 @@ export function createConditionLab(onJump) {
     } else if (v25 < 116) {
       regime = "Weak / Brief Puting Beliung";
       regColor = "#9a3412"; regBg = "#fff7ed";
-      regDesc = "A shallow rotating landspout can form along the foothills, but without hot built-up roofs or full caldera channeling, winds stay below the severe EF1 roof-stripping threshold (0 severe squares).";
+      regDesc = "A shallow rotating landspout can form along the foothills, but without enough heat, inflow moisture, or caldera channeling, winds stay below the severe EF1 roof-stripping threshold (0 severe squares).";
     } else {
       regime = "Severe Puting Beliung (EF0 to EF1)";
       regColor = HOT; regBg = "#fef2f2";
       regDesc = steer === "obs"
-        ? "Full volcanic shear + hot built-up roofs + 5 dry hours of solar charging align with NW → SE steering, driving a 2.9 km rotating funnel capable of peeling factory roofs across PT. Kahatex."
-        : "Full volcanic shear + hot built-up roofs + 5 dry hours produce a severe EF0/EF1 funnel, while ERA5 700 hPa SSE winds steer the parent storm ESE → WNW west of PT. Kahatex.";
+        ? `Strong volcanic shear + warm fuel + clear solar charging align with NW → SE steering, driving a ${funnelH.toFixed(1)} km rotating funnel capable of peeling factory roofs across PT. Kahatex.`
+        : `Strong volcanic shear + warm fuel + clear solar charging produce a severe ${funnelH.toFixed(1)} km EF0/EF1 funnel, while ERA5 700 hPa SSE winds steer the parent storm ESE → WNW west of PT. Kahatex.`;
     }
 
     const matchedPreset = PRESETS.find(p =>
@@ -3316,47 +3317,55 @@ export function createConditionLab(onJump) {
 
   sceneHost.appendChild(sSvg.node());
 
-  // Build Draggable 2D Match (X) vs Fuel (Y) Regime Phase-Space Map
-  const PW = 540, PH = 212, pm = { t: 30, r: 16, b: 34, l: 48 };
+  // Build Draggable 2D Match (X) vs Fuel (Y: 0 to 118% so Warm & Moist climbs above 21 Feb Actual) Regime Map
+  const PW = 540, PH = 216, pm = { t: 30, r: 16, b: 34, l: 48 };
   const pxSc = d3.scaleLinear().domain([0, 1]).range([pm.l, PW - pm.r]);
-  const pySc = d3.scaleLinear().domain([0, 1]).range([PH - pm.b, pm.t]);
+  const pySc = d3.scaleLinear().domain([0, 1.18]).range([PH - pm.b, pm.t]);
   const pSvg = d3.create("svg").attr("viewBox", `0 0 ${PW} ${PH}`)
     .style("width", "100%").style("display", "block").style("border-radius", "8px").style("border", "1px solid #d5d4cb").style("background", "#faf9f5").style("touch-action", "none");
 
-  const gxN = 28, gyN = 14;
+  const gxN = 28, gyN = 16;
   const gW = (PW - pm.l - pm.r) / gxN, gH = (PH - pm.t - pm.b) / gyN;
   for (let iy = 0; iy < gyN; iy++) {
     for (let ix = 0; ix < gxN; ix++) {
       const xv = (ix + 0.5) / gxN;
-      const yf = (iy + 0.5) / gyN;
+      const yf = ((iy + 0.5) / gyN) * 1.18;
       const estV = 18 + Math.pow(xv, 0.72) * (118 * yf);
-      const fill = (estV < 30 || xv < 0.08) ? "#e2e8f0" : (estV < 75 ? "#dbeafe" : (estV < 116 ? "#fed7aa" : "#fecaca"));
+      const fill = (estV < 30 || xv < 0.08) ? "#e2e8f0" : (estV < 75 ? "#dbeafe" : (estV < 116 ? "#fed7aa" : (estV < 138 ? "#fecaca" : "#fca5a5")));
       pSvg.append("rect")
         .attr("x", pm.l + ix * gW).attr("y", pm.t + (gyN - 1 - iy) * gH)
-        .attr("width", gW + 0.6).attr("height", gH + 0.6).attr("fill", fill).attr("opacity", 0.75);
+        .attr("width", gW + 0.6).attr("height", gH + 0.6).attr("fill", fill).attr("opacity", 0.78);
     }
   }
+  // Subtle 100% (21 Feb Baseline) reference line
+  pSvg.append("line").attr("x1", pm.l).attr("x2", PW - pm.r).attr("y1", pySc(1.0)).attr("y2", pySc(1.0))
+    .attr("stroke", "#94a3b8").attr("stroke-dasharray", "3,3").attr("opacity", 0.55);
+
   pSvg.append("text").attr("x", pm.l + 6).attr("y", PH - pm.b - 8).attr("font-size", 8.0).attr("font-weight", 700).attr("fill", "#475569").text("No Whirlwind");
-  pSvg.append("text").attr("x", pxSc(0.46)).attr("y", pySc(0.32)).attr("text-anchor", "middle").attr("font-size", 8.2).attr("font-weight", 700).attr("fill", CYC).text("Ordinary Shower");
-  pSvg.append("text").attr("x", pxSc(0.68)).attr("y", pySc(0.70)).attr("text-anchor", "middle").attr("font-size", 8.2).attr("font-weight", 700).attr("fill", "#9a3412").text("Weak Puting Beliung");
-  pSvg.append("text").attr("x", pxSc(0.84)).attr("y", pySc(0.93)).attr("text-anchor", "middle").attr("font-size", 8.0).attr("font-weight", 800).attr("fill", HOT).text("EF0–EF1");
+  pSvg.append("text").attr("x", pxSc(0.46)).attr("y", pySc(0.35)).attr("text-anchor", "middle").attr("font-size", 8.2).attr("font-weight", 700).attr("fill", CYC).text("Ordinary Shower");
+  pSvg.append("text").attr("x", pxSc(0.68)).attr("y", pySc(0.76)).attr("text-anchor", "middle").attr("font-size", 8.2).attr("font-weight", 700).attr("fill", "#9a3412").text("Weak Puting Beliung");
+  pSvg.append("text").attr("x", pxSc(0.84)).attr("y", pySc(1.11)).attr("text-anchor", "middle").attr("font-size", 8.0).attr("font-weight", 800).attr("fill", HOT).text("EF0–EF1");
 
   pSvg.append("g").attr("transform", `translate(0,${PH - pm.b})`)
     .call(d3.axisBottom(pxSc).ticks(5).tickFormat(d => `${Math.round(d * 100)}%`)).selectAll("text").attr("font-size", 8.6);
   pSvg.append("g").attr("transform", `translate(${pm.l},0)`)
-    .call(d3.axisLeft(pySc).ticks(4).tickFormat(d => `${Math.round(d * 100)}%`)).selectAll("text").attr("font-size", 8.6);
+    .call(d3.axisLeft(pySc).tickValues([0, 0.25, 0.5, 0.75, 1.0, 1.15]).tickFormat(d => `${Math.round(d * 100)}%`)).selectAll("text").attr("font-size", 8.4);
   pSvg.append("text").attr("x", pm.l + (PW - pm.l - pm.r) / 2).attr("y", PH - 4).attr("text-anchor", "middle").attr("font-size", 8.8).attr("fill", INK2).text("Volcanic Rim Shear: The Match (0% Flat → 100% Mt. Manglayang)");
-  pSvg.append("text").attr("x", 13).attr("y", pm.t + (PH - pm.t - pm.b) / 2).attr("transform", `rotate(-90 13 ${pm.t + (PH - pm.t - pm.b) / 2})`).attr("text-anchor", "middle").attr("font-size", 8.8).attr("fill", INK2).text("Thermal + Solar Fuel");
+  pSvg.append("text").attr("x", 13).attr("y", pm.t + (PH - pm.t - pm.b) / 2).attr("transform", `rotate(-90 13 ${pm.t + (PH - pm.t - pm.b) / 2})`).attr("text-anchor", "middle").attr("font-size", 8.8).attr("fill", INK2).text("Thermal + Moist Fuel");
   pSvg.append("text").attr("x", pm.l).attr("y", 16).attr("font-size", 8.6).attr("font-weight", 750).attr("fill", INK).text("Match × Fuel Regime Map (Hover to Preview · Click or Drag White Dot to Update Sliders)");
 
-  // Map a point (mx, my) on the heatmap to exact slider coordinates
+  // Map a point (mx, my) on the heatmap to exact slider coordinates (including >100% Warm & Moist)
   function phasePointToState(mx, my) {
     const xv = Math.max(0, Math.min(1, pxSc.invert(mx)));
-    const yf = Math.max(0.11, Math.min(1, pySc.invert(my)));
+    const yf = Math.max(0.11, Math.min(1.16, pySc.invert(my)));
     const vNew = Math.round(xv * 100);
     const sawahFuel = 94 / 118;
-    let uNew, skyNew;
-    if (yf >= sawahFuel) {
+    let uNew, skyNew, mNew = 0;
+    if (yf > 1.0) {
+      skyNew = 5.0;
+      uNew = 100;
+      mNew = Math.max(0, Math.min(1, Math.round(((yf - 1.0) / 0.16) * 10) / 10));
+    } else if (yf >= sawahFuel) {
       skyNew = 5.0;
       uNew = Math.max(0, Math.min(100, Math.round(((yf * 118 - 94) / 24) * 100)));
     } else {
@@ -3365,7 +3374,7 @@ export function createConditionLab(onJump) {
       const sNorm = Math.max(0, Math.min(1, (Math.pow(sf, 1 / 1.35) - 0.22) / 0.78));
       skyNew = Math.round(sNorm * 50) / 10;
     }
-    return { v: vNew, u: uNew, sky: skyNew, m: 0, xv, yf };
+    return { v: vNew, u: uNew, sky: skyNew, m: mNew, xv, yf };
   }
 
   function applyPhasePoint(mx, my) {
@@ -3373,11 +3382,11 @@ export function createConditionLab(onJump) {
     state.v = nxt.v;
     state.u = nxt.u;
     state.sky = nxt.sky;
-    state.m = 0;
+    state.m = nxt.m;
     left.querySelector("#cl-v").value = state.v;
     left.querySelector("#cl-u").value = state.u;
     left.querySelector("#cl-s").value = state.sky;
-    left.querySelector("#cl-m").value = 0;
+    left.querySelector("#cl-m").value = state.m;
     updateUI();
   }
 
@@ -3400,14 +3409,15 @@ export function createConditionLab(onJump) {
     const cx = Math.max(pm.l, Math.min(PW - pm.r, mx));
     const cy = Math.max(pm.t, Math.min(PH - pm.b, my));
     const nxt = phasePointToState(cx, cy);
-    const pr = evalStorm(nxt.v, nxt.u, nxt.sky, 0, state.steer);
+    const pr = evalStorm(nxt.v, nxt.u, nxt.sky, nxt.m, state.steer);
     ghostX.style("display", null).attr("x1", cx).attr("x2", cx);
     ghostY.style("display", null).attr("y1", cy).attr("y2", cy);
     ghostDot.style("display", null).attr("cx", cx).attr("cy", cy);
 
-    const shortReg = pr.v25 < 30 ? "No Whirlwind" : (pr.v25 < 75 ? "Ordinary Shower" : (pr.v25 < 116 ? "Weak Puting Beliung" : "Severe EF0–EF1"));
+    const shortReg = pr.v25 < 30 ? "No Whirlwind" : (pr.v25 < 75 ? "Ordinary Shower" : (pr.v25 < 116 ? "Weak Puting Beliung" : (pr.v25 >= 138 ? "Strong EF1" : "Severe EF0–EF1")));
+    const moistStr = nxt.m > 0 ? ` · Warm+Moist +${(nxt.m * 1.2).toFixed(1)} K` : "";
     tipLine1.text(`Match ${nxt.v}% · Fuel ${Math.round(pr.effFuel * 100)}% → ${pr.v25} km/h (${shortReg})`);
-    tipLine2.text(isDraggingPhase ? `Dragging · Urban ${nxt.u}% · Clear Sky ${nxt.sky.toFixed(1)} h · ${pr.dp.toFixed(1)} hPa` : `Urban ${nxt.u}% · Clear Sky ${nxt.sky.toFixed(1)} h · Click or drag dot to apply`);
+    tipLine2.text(isDraggingPhase ? `Dragging · Urban ${nxt.u}% · Clear Sky ${nxt.sky.toFixed(1)} h${moistStr} · ${pr.dp.toFixed(1)} hPa` : `Urban ${nxt.u}% · Clear Sky ${nxt.sky.toFixed(1)} h${moistStr} · Click or drag dot to apply`);
 
     const bw = Math.max(210, Math.max(tipLine1.node().getComputedTextLength(), tipLine2.node().getComputedTextLength()) + 16);
     const bh = 31;
@@ -3566,7 +3576,10 @@ export function createConditionLab(onJump) {
     const c2 = r.effFuel >= 0.88 ? 2 : (r.effFuel >= 0.45 ? 1 : 0);
     const c3 = r.v25 >= 116 ? 2 : (r.v25 >= 75 ? 1 : 0);
     setChainBox("cl-ch1", c1, c1 === 2 ? "Strong Boundary" : (c1 === 1 ? "Weakened Rim" : "BROKEN (No Match)"));
-    setChainBox("cl-ch2", c2, c2 === 2 ? `${r.cape.toLocaleString()} J/kg · Hot` : (c2 === 1 ? "Cool Sawah Fuel" : "BROKEN (Cooled)"));
+    const c2Lbl = c2 === 2
+      ? `${r.cape.toLocaleString()} J/kg · Hot`
+      : (c2 === 1 ? (r.m < -0.25 && r.u >= 0.5 ? `Cool / Dry Inflow` : (r.u < 0.45 ? "Cool Sawah Fuel" : "Muted Fuel")) : "BROKEN (Cooled)");
+    setChainBox("cl-ch2", c2, c2Lbl);
     setChainBox("cl-ch3", c3, c3 === 2 ? `EF0–EF1 (${r.spin25.toFixed(2)} s⁻¹)` : (c3 === 1 ? `Weak (${r.spin25.toFixed(2)} s⁻¹)` : "No Funnel"));
     chainBar.querySelector("#cl-ar1").style.color = c1 > 0 ? HOT : "#cbd5e1";
     chainBar.querySelector("#cl-ar2").style.color = (c1 > 0 && c2 > 0) ? HOT : "#cbd5e1";
@@ -3597,7 +3610,7 @@ export function createConditionLab(onJump) {
     floorRect.attr("fill", d3.interpolateRgb("#658a34", "#9e4624")(r.u));
     bldgGroup.style("opacity", r.u);
     bldgEls.forEach(el => el.attr("fill", "#7f2d12").attr("stroke", "#f8fafc").attr("stroke-width", 0.5));
-    floorLbl.text(r.u < 0.25 ? "PT. Kahatex · Sawah (25.2 °C)" : (r.u > 0.75 ? "PT. Kahatex Factories (29.3 °C)" : "PT. Kahatex · Mixed Urban"));
+    floorLbl.text(r.u < 0.25 ? `PT. Kahatex · Sawah (${r.tVal.toFixed(1)} °C)` : (r.u > 0.75 ? `PT. Kahatex Factories (${r.tVal.toFixed(1)} °C)` : `PT. Kahatex · Mixed (${r.tVal.toFixed(1)} °C)`));
 
     heatLbl.style("opacity", Math.max(0.15, r.u * (0.2 + 0.8 * r.s))).text(`+${r.hfx} W/m² HFX`);
 
